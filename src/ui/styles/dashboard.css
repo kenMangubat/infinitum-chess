@@ -127,7 +127,9 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 .setup-sub { font-size: 14px; color: var(--muted); margin-top: 6px }
 .setup-group { margin-top: 18px }
 .setup-label {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
@@ -135,6 +137,7 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
   color: var(--muted);
   margin-bottom: 8px;
 }
+.setup-label-icon img { width: 15px; height: 15px; object-fit: contain }
 .segmented {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -157,26 +160,52 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
   cursor: pointer;
   transition: border-color .15s, background-color .15s, color .15s;
 }
+.side-picker label, .tc-categories label {
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 8px 10px;
+}
+.side-piece { width: 30px; height: 30px; object-fit: contain }
+.side-split { display: inline-flex; align-items: center; height: 30px }
+.side-split img { width: 24px; height: 24px; object-fit: contain }
+.side-split img:last-child { margin-left: -7px }
+.tc-icon { width: 22px; height: 22px; object-fit: cover; border-radius: 5px }
+.tc-presets {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 8px;
+}
+.tc-chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 7px 6px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #141820;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+.tc-chip:hover { border-color: #3e485c; color: var(--ink) }
+.tc-chip:has(:checked) { border-color: #f5c050; background: #f5c05018; color: var(--ink) }
+.tc-chip input { position: absolute; opacity: 0; pointer-events: none }
 .segmented label:hover { border-color: #3e485c; color: var(--ink) }
 .segmented label:has(:checked) {
   border-color: #f5c050;
   background: #f5c05018;
   color: var(--ink);
 }
-.segmented label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
+.segmented label:has(:focus-visible), .tc-chip:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
 .segmented input { position: absolute; opacity: 0; pointer-events: none }
-.swatch {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 1px solid #ffffff44;
-  flex-shrink: 0;
-}
-.swatch-white { background: #f3f6ff }
-.swatch-black { background: #141820; border-color: #7d89a0 }
-.swatch-random { background: linear-gradient(90deg, #f3f6ff 50%, #141820 50%) }
 .setup-actions {
-  margin-top: 24px;
+  margin-top: 22px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
   gap: 10px;
@@ -189,8 +218,37 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 }
 .secondary:hover { background: #2c3444; color: #fff }
 .setup-actions .primary { padding: 10px 22px }
+.clocks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.clocks[hidden] { display: none }
+.clock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: #141820;
+  color: var(--muted);
+}
+.clock img { width: 18px; height: 18px; object-fit: contain }
+.clock-side { font-size: 12px; font-weight: 600 }
+.clock-time {
+  margin-left: auto;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.clock.active { border-color: #f5c050; background: #f5c05014 }
+.clock.low .clock-time { color: #ff6b6b }
 #preview { width: min(96%, 88dvh); padding: 12px 22px }
-#preview:not(.analysis) :is(.notation, .board-settings), .analysis .setup-flip { display: none }
+#preview:not(.analysis) :is(.notation, .board-settings, .clocks), .analysis .setup-flip { display: none }
 .board-frame { position: relative }
 .board-arrows {
   position: absolute;

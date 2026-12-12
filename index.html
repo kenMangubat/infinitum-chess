@@ -47,14 +47,52 @@
   </main>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row"><h2 id="setup-title">Play vs Computer</h2></div>
-    <p class="setup-sub">Choose your side and bot level to begin a match.</p>
+    <p class="setup-sub">Choose your side, time control, and bot level.</p>
     <div class="setup-group">
       <span class="setup-label">Play as</span>
-      <div class="segmented" role="radiogroup" aria-label="Play as">
-        <label class="side-option"><input type="radio" name="side" value="white" checked><span class="swatch swatch-white" aria-hidden="true"></span>White</label>
-        <label class="side-option"><input type="radio" name="side" value="random"><span class="swatch swatch-random" aria-hidden="true"></span>Random</label>
-        <label class="side-option"><input type="radio" name="side" value="black"><span class="swatch swatch-black" aria-hidden="true"></span>Black</label>
+      <div class="segmented side-picker" role="radiogroup" aria-label="Play as">
+        <label class="side-option">
+          <input type="radio" name="side" value="white" checked>
+          <img class="side-piece" src="assets/pieces/wK.svg" alt="" width="30" height="30">
+          <span>White</span>
+        </label>
+        <label class="side-option">
+          <input type="radio" name="side" value="random">
+          <span class="side-split" aria-hidden="true">
+            <img src="assets/pieces/wK.svg" alt="" width="24" height="24">
+            <img src="assets/pieces/bK.svg" alt="" width="24" height="24">
+          </span>
+          <span>Random</span>
+        </label>
+        <label class="side-option">
+          <input type="radio" name="side" value="black">
+          <img class="side-piece" src="assets/pieces/bK.svg" alt="" width="30" height="30">
+          <span>Black</span>
+        </label>
       </div>
+    </div>
+    <div class="setup-group">
+      <span class="setup-label setup-label-icon">
+        <img src="assets/icons/timecontrol.png" alt="" width="15" height="15">Time control
+      </span>
+      <div class="segmented tc-categories" role="radiogroup" aria-label="Time control category">
+        <label class="tc-card">
+          <input type="radio" name="tc-cat" value="bullet">
+          <img class="tc-icon" src="assets/icons/bullet.jpg" alt="" width="22" height="22">
+          <span>Bullet</span>
+        </label>
+        <label class="tc-card">
+          <input type="radio" name="tc-cat" value="blitz" checked>
+          <img class="tc-icon" src="assets/icons/blitz.webp" alt="" width="22" height="22">
+          <span>Blitz</span>
+        </label>
+        <label class="tc-card">
+          <input type="radio" name="tc-cat" value="rapid">
+          <img class="tc-icon" src="assets/icons/rapid.png" alt="" width="22" height="22">
+          <span>Rapid</span>
+        </label>
+      </div>
+      <div id="tc-presets" class="tc-presets" role="radiogroup" aria-label="Time control presets"></div>
     </div>
     <div class="setup-group">
       <span class="setup-label">Bot level</span>
@@ -81,6 +119,18 @@
       </div>
       <div class="session">
         <span id="turn" role="status"></span>
+      </div>
+      <div id="clocks" class="clocks" hidden aria-label="Game clocks">
+        <div class="clock" data-clock="White">
+          <img src="assets/pieces/wK.svg" alt="" width="20" height="20">
+          <span class="clock-side">White</span>
+          <span class="clock-time">3:00</span>
+        </div>
+        <div class="clock" data-clock="Black">
+          <img src="assets/pieces/bK.svg" alt="" width="20" height="20">
+          <span class="clock-side">Black</span>
+          <span class="clock-time">3:00</span>
+        </div>
       </div>
       <div class="notation">
         <div class="columns"><span>#</span><span>White</span><span>Black</span></div>

@@ -20,6 +20,8 @@ function interactive() {
     (!human || (line.cursor === line.last && !botTurn()));
 }
 const moves = document.querySelector("#moves");
+const clocksEl = document.querySelector("#clocks");
+const tcPresetsEl = document.querySelector("#tc-presets");
 const moveMenu = document.querySelector("#move-menu");
 const moveMenuTitle = document.querySelector("#move-menu-title");
 const settings = document.querySelector(".board-settings");
@@ -59,6 +61,110 @@ function clearAnnotations() {
     tile.style.removeProperty("--mark");
   }
   arrowLayer.replaceChildren();
+}
+
+const timeControls = {
+  bullet: [
+    { id: "1+0", label: "1 min", base: 60, inc: 0 },
+    { id: "1+1", label: "1 | 1", base: 60, inc: 1 },
+    { id: "2+1", label: "2 | 1", base: 120, inc: 1 }
+  ],
+  blitz: [
+    { id: "3+0", label: "3 min", base: 180, inc: 0 },
+    { id: "3+2", label: "3 | 2", base: 180, inc: 2 },
+    { id: "5+0", label: "5 min", base: 300, inc: 0 }
+  ],
+  rapid: [
+    { id: "10+0", label: "10 min", base: 600, inc: 0 },
+    { id: "10+5", label: "10 | 5", base: 600, inc: 5 },
+    { id: "15+10", label: "15 | 10", base: 900, inc: 10 }
+  ]
+};
+let selectedTc = timeControls.blitz[1];
+let clockState = null;
+let clockInterval = null;
+
+function renderTcPresets(category) {
+  const presets = timeControls[category] || timeControls.blitz;
+  if (!presets.some(p => p.id === selectedTc.id)) selectedTc = presets[0];
+  tcPresetsEl.replaceChildren();
+  for (const preset of presets) {
+    const label = document.createElement("label");
+    label.className = "tc-chip";
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "tc-preset";
+    input.value = preset.id;
+    input.checked = preset.id === selectedTc.id;
+    input.onchange = () => { selectedTc = preset; };
+    label.append(input, preset.label);
+    tcPresetsEl.append(label);
+  }
+}
+for (const radio of setup.querySelectorAll('input[name="tc-cat"]')) {
+  radio.onchange = () => renderTcPresets(radio.value);
+}
+renderTcPresets("blitz");
+
+function formatClock(ms) {
+  const clamped = Math.max(0, ms);
+  const totalSec = Math.floor(clamped / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  if (clamped < 20000) {
+    const tenths = Math.floor((clamped % 1000) / 100);
+    return mins + ":" + String(secs).padStart(2, "0") + "." + tenths;
+  }
+  return mins + ":" + String(secs).padStart(2, "0");
+}
+
+function stopClocks() {
+  if (clockInterval !== null) {
+    clearInterval(clockInterval);
+    clockInterval = null;
+  }
+}
+
+function updateClockDisplay() {
+  clocksEl.hidden = !human || !clockState;
+  if (clocksEl.hidden) return;
+  for (const side of ["White", "Black"]) {
+    const box = clocksEl.querySelector('[data-clock="' + side + '"]');
+    if (!box) continue;
+    const ms = clockState[side];
+    box.querySelector(".clock-time").textContent = formatClock(ms);
+    box.classList.toggle("active", !line.current.result && line.side === side);
+    box.classList.toggle("low", ms < 20000);
+  }
+}
+
+function startClocks(tc) {
+  stopClocks();
+  clockState = { White: tc.base * 1000, Black: tc.base * 1000, inc: tc.inc * 1000, lastTick: performance.now() };
+  updateClockDisplay();
+  clockInterval = setInterval(() => {
+    if (!clockState || !preview.open || !human || line.current.result) {
+      stopClocks();
+      updateClockDisplay();
+      return;
+    }
+    const now = performance.now();
+    const dt = now - clockState.lastTick;
+    clockState.lastTick = now;
+    const active = line.side;
+    clockState[active] = Math.max(0, clockState[active] - dt);
+    if (clockState[active] <= 0) {
+      stopClocks();
+      cancelBot();
+      line.current.result = opposite(active) + " wins · Time out";
+      line.legal = [];
+      updateClockDisplay();
+      showPosition(flipped);
+      updateSession();
+      return;
+    }
+    updateClockDisplay();
+  }, 100);
 }
 
 function cancelBot() {
@@ -304,6 +410,8 @@ function refreshLine() {
   showPosition(flipped);
   animateSlide(slide);
   updateSession();
+  updateClockDisplay();
+  if (line.current.result) stopClocks();
   if (preview.open && botTurn()) compute(true);
   const previous = moves.querySelector("[aria-current]");
   if (previous) previous.removeAttribute("aria-current");
@@ -418,6 +526,7 @@ function selectSquare(index) {
 }
 
 function commit(move, animate = true) {
+  const mover = line.side;
   if (animate) {
     const fromTile = board.querySelector('[data-square="' + move.from + '"]');
     const rookTile = move.castle ? board.querySelector('[data-square="' + move.rookFrom + '"]') : null;
@@ -434,6 +543,10 @@ function commit(move, animate = true) {
     pendingSlide = null;
   }
   if (line.record(move.from, move.to, move.castle || move.promotion || "")) {
+    if (human && clockState && !line.current.result) {
+      clockState[mover] += clockState.inc;
+      clockState.lastTick = performance.now();
+    }
     renderMoves();
     refreshLine();
   } else {
@@ -719,10 +832,13 @@ document.querySelector("#bot-start").onclick = () => {
   line = new AnalysisLine();
   moves.replaceChildren();
   openPreview(true, flipped ? "Black" : "White");
+  startClocks(selectedTc);
 };
 preview.onclose = () => {
   closeMoveMenu();
   cancelBot();
+  stopClocks();
+  clockState = null;
   clearAnnotations();
   line = new AnalysisLine();
   moves.replaceChildren();
