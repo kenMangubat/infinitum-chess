@@ -47,14 +47,26 @@
   </main>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row"><h2 id="setup-title">Play vs Computer</h2></div>
-    <p>Choose a side to play against the computer or preview the starting position.</p>
-    <fieldset><legend>Play as</legend>
-      <label><input type="radio" name="side" value="white" checked> White</label>
-      <label><input type="radio" name="side" value="black"> Black</label>
-    </fieldset>
-    <div class="actions">
-      <button id="apply">Preview position</button>
-      <button class="primary" id="bot-start">Play</button>
+    <p class="setup-sub">Choose your side and bot level to begin a match.</p>
+    <div class="setup-group">
+      <span class="setup-label">Play as</span>
+      <div class="segmented" role="radiogroup" aria-label="Play as">
+        <label class="side-option"><input type="radio" name="side" value="white" checked><span class="swatch swatch-white" aria-hidden="true"></span>White</label>
+        <label class="side-option"><input type="radio" name="side" value="random"><span class="swatch swatch-random" aria-hidden="true"></span>Random</label>
+        <label class="side-option"><input type="radio" name="side" value="black"><span class="swatch swatch-black" aria-hidden="true"></span>Black</label>
+      </div>
+    </div>
+    <div class="setup-group">
+      <span class="setup-label">Bot level</span>
+      <div class="segmented" role="radiogroup" aria-label="Bot level">
+        <label class="level-option"><input type="radio" name="level" value="1">Casual</label>
+        <label class="level-option"><input type="radio" name="level" value="2" checked>Club</label>
+        <label class="level-option"><input type="radio" name="level" value="3">Focused</label>
+      </div>
+    </div>
+    <div class="actions setup-actions">
+      <button id="apply" class="secondary">Preview board</button>
+      <button class="primary" id="bot-start">Start game</button>
     </div>
   </dialog>
   <dialog id="choice" aria-labelledby="choice-title">
@@ -90,6 +102,7 @@
     </div>
     <div class="board-frame">
       <div class="board" role="img"></div>
+      <svg class="board-arrows" aria-hidden="true"></svg>
       <details class="board-settings">
         <summary title="Board settings" aria-label="Board settings"><svg><use href="#gear"/></svg></summary>
         <div class="board-menu">

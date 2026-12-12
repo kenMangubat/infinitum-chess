@@ -1,8 +1,10 @@
 const board = document.querySelector(".board");
+const arrowLayer = document.querySelector(".board-arrows");
 const preview = document.querySelector("#preview");
 const setup = document.querySelector("#setup");
 let line = new AnalysisLine();
 let human = null;
+let botLevel = 2;
 const engine = new TestingEngine();
 const choice = document.querySelector("#choice");
 const turn = document.querySelector("#turn");
@@ -25,6 +27,179 @@ const navigation = document.querySelector(".navigation");
 let flipped = false;
 let selected = null;
 let menuNodeId = null;
+let botTimer = null;
+let pendingSlide = null;
+const boardMarks = new Map();  // square index -> color name
+const boardArrows = new Map(); // "from:to" -> { from, to, color }
+let arrowDrag = null;
+
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+const botPaceRanges = { 1: [550, 900], 2: [750, 1200], 3: [950, 1450] };
+const markColors = {
+  orange: { sq: "rgba(235, 97, 80, 0.62)", arrow: "#ffaa00" },
+  green:  { sq: "rgba(114, 198, 92, 0.58)", arrow: "#4eb857" },
+  blue:   { sq: "rgba(82, 176, 220, 0.58)", arrow: "#3b9dd9" },
+  red:    { sq: "rgba(255, 170, 0, 0.58)", arrow: "#e5534b" }
+};
+
+function annotationColor(event) {
+  if (event.shiftKey) return "green";
+  if (event.altKey) return "blue";
+  if (event.ctrlKey || event.metaKey) return "red";
+  return "orange";
+}
+
+function clearAnnotations() {
+  if (!boardMarks.size && !boardArrows.size && !arrowDrag) return;
+  boardMarks.clear();
+  boardArrows.clear();
+  arrowDrag = null;
+  for (const tile of board.querySelectorAll(".marked")) {
+    tile.classList.remove("marked");
+    tile.style.removeProperty("--mark");
+  }
+  arrowLayer.replaceChildren();
+}
+
+function cancelBot() {
+  if (botTimer !== null) {
+    clearTimeout(botTimer);
+    botTimer = null;
+  }
+  engine.cancel();
+}
+
+function squareCenter(index, boardRect) {
+  const tile = board.querySelector('[data-square="' + index + '"]');
+  if (!tile) return null;
+  const r = tile.getBoundingClientRect();
+  return {
+    x: r.left - boardRect.left + r.width / 2,
+    y: r.top - boardRect.top + r.height / 2,
+    size: r.width
+  };
+}
+
+function buildArrowElements(from, to, colorName, isPreview) {
+  const bRect = board.getBoundingClientRect();
+  if (!bRect.width || !bRect.height) return null;
+  const a = squareCenter(from, bRect);
+  const b = squareCenter(to, bRect);
+  if (!a || !b || from === to) return null;
+
+  const ns = "http://www.w3.org/2000/svg";
+  const g = document.createElementNS(ns, "g");
+  const fill = (markColors[colorName] || markColors.orange).arrow;
+  g.setAttribute("opacity", isPreview ? "0.58" : "0.80");
+
+  const size = a.size;
+  const shaftW = size * 0.17;
+  const headW = size * 0.44;
+  const headL = size * 0.38;
+  const tipInset = size * 0.06;
+
+  const fx = from % 10, fy = Math.floor(from / 10);
+  const tx = to % 10, ty = Math.floor(to / 10);
+  const isKnight = (Math.abs(fx - tx) === 1 && Math.abs(fy - ty) === 2) ||
+                   (Math.abs(fx - tx) === 2 && Math.abs(fy - ty) === 1);
+
+  let tipX = b.x, tipY = b.y, ux, uy, baseX, baseY;
+  if (isKnight) {
+    const cornerX = Math.abs(fx - tx) === 2 ? b.x : a.x;
+    const cornerY = Math.abs(fx - tx) === 2 ? a.y : b.y;
+    const dx = b.x - cornerX, dy = b.y - cornerY;
+    const len = Math.hypot(dx, dy) || 1;
+    ux = dx / len; uy = dy / len;
+    tipX = b.x - ux * tipInset;
+    tipY = b.y - uy * tipInset;
+    baseX = tipX - ux * headL;
+    baseY = tipY - uy * headL;
+
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", `M ${a.x} ${a.y} L ${cornerX} ${cornerY} L ${baseX} ${baseY}`);
+    path.setAttribute("fill", "none");
+    path.setAttribute("stroke", fill);
+    path.setAttribute("stroke-width", shaftW);
+    path.setAttribute("stroke-linecap", "round");
+    path.setAttribute("stroke-linejoin", "round");
+    g.append(path);
+  } else {
+    const dx = b.x - a.x, dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    ux = dx / len; uy = dy / len;
+    tipX = b.x - ux * tipInset;
+    tipY = b.y - uy * tipInset;
+    baseX = tipX - ux * headL;
+    baseY = tipY - uy * headL;
+
+    const startX = a.x + ux * (size * 0.12);
+    const startY = a.y + uy * (size * 0.12);
+    const lineEl = document.createElementNS(ns, "line");
+    lineEl.setAttribute("x1", startX);
+    lineEl.setAttribute("y1", startY);
+    lineEl.setAttribute("x2", baseX);
+    lineEl.setAttribute("y2", baseY);
+    lineEl.setAttribute("stroke", fill);
+    lineEl.setAttribute("stroke-width", shaftW);
+    lineEl.setAttribute("stroke-linecap", "round");
+    g.append(lineEl);
+  }
+
+  const px = -uy * (headW / 2);
+  const py = ux * (headW / 2);
+  const head = document.createElementNS(ns, "polygon");
+  head.setAttribute("points", `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`);
+  head.setAttribute("fill", fill);
+  g.append(head);
+  return g;
+}
+
+function renderArrows() {
+  const bRect = board.getBoundingClientRect();
+  if (!bRect.width || !bRect.height) return;
+  arrowLayer.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
+  const frag = document.createDocumentFragment();
+  for (const arrow of boardArrows.values()) {
+    const el = buildArrowElements(arrow.from, arrow.to, arrow.color, false);
+    if (el) frag.append(el);
+  }
+  if (arrowDrag && arrowDrag.to !== null && arrowDrag.to !== arrowDrag.from) {
+    const el = buildArrowElements(arrowDrag.from, arrowDrag.to, arrowDrag.color, true);
+    if (el) frag.append(el);
+  }
+  arrowLayer.replaceChildren(frag);
+}
+
+function animateSlide(slide) {
+  if (!slide || reducedMotion.matches) return;
+  const pairs = [[slide.from, slide.to, slide.fromRect, slide.piece]];
+  if (slide.rookFrom !== undefined && slide.rookFromRect) {
+    pairs.push([slide.rookFrom, slide.rookTo, slide.rookFromRect, "R"]);
+  }
+  for (const [from, to, fromRect, piece] of pairs) {
+    const tile = board.querySelector('[data-square="' + to + '"]');
+    if (!tile || !fromRect) continue;
+    const toRect = tile.getBoundingClientRect();
+    const dx = fromRect.left - toRect.left;
+    const dy = fromRect.top - toRect.top;
+    if (!dx && !dy) continue;
+    const kind = piece.toUpperCase();
+    const dist = kind === "N" ? 2.0 : Math.hypot((to % 10) - (from % 10), Math.floor(to / 10) - Math.floor(from / 10));
+    const duration = Math.min(170 + dist * 22, 320);
+    tile.style.setProperty("--sx", dx + "px");
+    tile.style.setProperty("--sy", dy + "px");
+    tile.style.setProperty("--sd", Math.round(duration) + "ms");
+    tile.classList.add("sliding");
+    void tile.offsetWidth;
+    tile.classList.add("sliding-run");
+    setTimeout(() => {
+      tile.classList.remove("sliding", "sliding-run");
+      tile.style.removeProperty("--sx");
+      tile.style.removeProperty("--sy");
+      tile.style.removeProperty("--sd");
+    }, duration + 30);
+  }
+}
 
 function renderTile(x, y) {
   const index = y * 10 + x;
@@ -37,7 +212,12 @@ function renderTile(x, y) {
 
   const square = squareName(index);
   tile.className = (x + y) % 2 ? "light-square" : "dark-square";
+  tile.dataset.square = index;
   if (referenceBoard.zones.has(square)) tile.classList.add("zone");
+  if (boardMarks.has(index)) {
+    tile.classList.add("marked");
+    tile.style.setProperty("--mark", (markColors[boardMarks.get(index)] || markColors.orange).sq);
+  }
   if (piece !== ".") tile.dataset.piece = piece;
   if (analysis && (index === line.current.from || index === line.current.to)) tile.classList.add("last-move");
   if (analysis && line.inCheck &&
@@ -75,6 +255,7 @@ function showPosition(black) {
   board.replaceChildren(tiles);
   board.setAttribute("role", interactive() ? "group" : "img");
   board.setAttribute("aria-label", "Chess Infinitum position, " + (black ? "Black" : "White") + " at bottom");
+  requestAnimationFrame(renderArrows);
 }
 function updateSession() {
   turn.textContent = line.current.result ||
@@ -86,19 +267,27 @@ function updateSession() {
 
 function compute(play) {
   settings.open = false;
+  cancelBot();
+  const startedAt = performance.now();
+  const [minMs, maxMs] = botPaceRanges[botLevel] || botPaceRanges[2];
+  const targetDelay = play ? minMs + Math.random() * (maxMs - minMs) : 0;
   engine.request(line, move => {
     if (!move) {
       turn.textContent = "Worker unavailable";
       return;
     }
     if (play) {
-      if (botTurn()) commit(move);
+      const wait = Math.max(0, targetDelay - (performance.now() - startedAt));
+      botTimer = setTimeout(() => {
+        botTimer = null;
+        if (preview.open && botTurn()) commit(move, true);
+      }, wait);
     } else {
       selectSquare(move.from);
       board.querySelector('[data-index="' + move.to + '"]').classList.add("suggested");
       turn.textContent = moveNotation(move, line.legal);
     }
-  });
+  }, play ? botLevel : 3);
 }
 suggest.onclick = () => compute(false);
 agreement.onclick = () => {
@@ -107,9 +296,13 @@ agreement.onclick = () => {
 };
 
 function refreshLine() {
-  engine.cancel();
+  cancelBot();
+  clearAnnotations();
   selected = null;
+  const slide = pendingSlide;
+  pendingSlide = null;
   showPosition(flipped);
+  animateSlide(slide);
   updateSession();
   if (preview.open && botTurn()) compute(true);
   const previous = moves.querySelector("[aria-current]");
@@ -224,15 +417,32 @@ function selectSquare(index) {
   }
 }
 
-function commit(move) {
+function commit(move, animate = true) {
+  if (animate) {
+    const fromTile = board.querySelector('[data-square="' + move.from + '"]');
+    const rookTile = move.castle ? board.querySelector('[data-square="' + move.rookFrom + '"]') : null;
+    pendingSlide = fromTile ? {
+      from: move.from,
+      to: move.to,
+      piece: move.piece,
+      fromRect: fromTile.getBoundingClientRect(),
+      rookFrom: move.rookFrom,
+      rookTo: move.rookTo,
+      rookFromRect: rookTile?.getBoundingClientRect() || null
+    } : null;
+  } else {
+    pendingSlide = null;
+  }
   if (line.record(move.from, move.to, move.castle || move.promotion || "")) {
     renderMoves();
     refreshLine();
+  } else {
+    pendingSlide = null;
   }
 }
 
-function chooseMove(options) {
-  if (options.length === 1) return commit(options[0]);
+function chooseMove(options, animate = true) {
+  if (options.length === 1) return commit(options[0], animate);
   const container = document.querySelector("#choices");
   container.replaceChildren();
   const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
@@ -243,33 +453,44 @@ function chooseMove(options) {
       move.castle ? "Castle " + move.castle + " · " + moveNotation(move, line.legal) : "King move · " + moveNotation(move, line.legal);
     button.onclick = () => {
       choice.close();
-      commit(move);
+      commit(move, animate);
     };
     container.append(button);
   }
   choice.showModal();
 }
 
-function pick(index) {
+function pick(index, animate = true) {
   if (!interactive()) return;
-  engine.cancel();
+  cancelBot();
   updateSession();
   // Resolve castling onto the friendly rook's own square before reselection.
   const options = line.choices(selected, index);
-  if (options.length) return chooseMove(options);
+  if (options.length) return chooseMove(options, animate);
   selectSquare(index !== selected && line.legal.some(move => move.from === index) ? index : null);
 }
 
-// Keep pointer capture on the source tile so taps and drags share pick().
+// Board right-click annotations (square highlights & arrows) + left-click drag/tap.
+board.oncontextmenu = event => event.preventDefault();
 let drag = null;
 let suppressClick = false;
 board.onclick = event => {
   if (suppressClick && event.detail) return;
+  clearAnnotations();
   const tile = event.target.closest("[data-index]");
-  if (tile) pick(Number(tile.dataset.index));
+  if (tile) pick(Number(tile.dataset.index), true);
 };
 board.onpointerdown = event => {
+  if (event.button === 2) {
+    const sqTile = event.target.closest("[data-square]");
+    if (!sqTile) return;
+    const from = Number(sqTile.dataset.square);
+    arrowDrag = { from, to: from, color: annotationColor(event), id: event.pointerId };
+    board.setPointerCapture(event.pointerId);
+    return;
+  }
   if (!event.isPrimary || event.button !== 0) return;
+  clearAnnotations();
   suppressClick = false;
   const tile = event.target.closest(".movable");
   if (!tile) return;
@@ -277,13 +498,22 @@ board.onpointerdown = event => {
   drag = { tile, id: event.pointerId, x: event.clientX, y: event.clientY };
 };
 board.onpointermove = event => {
+  if (arrowDrag && arrowDrag.id === event.pointerId) {
+    const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-square]");
+    const nextTo = over ? Number(over.dataset.square) : null;
+    if (nextTo !== arrowDrag.to) {
+      arrowDrag.to = nextTo;
+      renderArrows();
+    }
+    return;
+  }
   if (!drag || drag.id !== event.pointerId) return;
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!suppressClick) {
     if (Math.hypot(dx, dy) < 5) return;
     suppressClick = true;
-    engine.cancel();
+    cancelBot();
     selectSquare(Number(drag.tile.dataset.index));
     drag.tile.classList.add("dragging");
   }
@@ -291,6 +521,34 @@ board.onpointermove = event => {
   drag.tile.style.setProperty("--dy", dy + "px");
 };
 board.onlostpointercapture = board.onpointercancel = board.onpointerup = event => {
+  if (arrowDrag && arrowDrag.id === event.pointerId) {
+    const currentDrag = arrowDrag;
+    arrowDrag = null;
+    if (event.type === "pointerup") {
+      const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-square]");
+      const to = over ? Number(over.dataset.square) : currentDrag.to;
+      if (to !== null) {
+        if (to === currentDrag.from) {
+          const tile = board.querySelector('[data-square="' + to + '"]');
+          if (boardMarks.get(to) === currentDrag.color) {
+            boardMarks.delete(to);
+            tile?.classList.remove("marked");
+            tile?.style.removeProperty("--mark");
+          } else {
+            boardMarks.set(to, currentDrag.color);
+            tile?.classList.add("marked");
+            tile?.style.setProperty("--mark", (markColors[currentDrag.color] || markColors.orange).sq);
+          }
+        } else {
+          const key = currentDrag.from + ":" + to;
+          if (boardArrows.get(key)?.color === currentDrag.color) boardArrows.delete(key);
+          else boardArrows.set(key, { from: currentDrag.from, to, color: currentDrag.color });
+        }
+      }
+    }
+    renderArrows();
+    return;
+  }
   if (!drag || drag.id !== event.pointerId) return;
   drag.tile.classList.remove("dragging");
   drag.tile.style.removeProperty("--dx");
@@ -298,9 +556,10 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
   drag = null;
   if (!suppressClick || event.type !== "pointerup") return;
   const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-index]");
-  if (target && line.choices(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index));
+  if (target && line.choices(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), false);
   else selectSquare(null);
 };
+window.addEventListener("resize", () => { if (preview.open) renderArrows(); });
 
 function closeMoveMenu() {
   if (moveMenu.hidden) return;
@@ -417,7 +676,10 @@ for (const dialog of document.querySelectorAll("dialog[aria-labelledby]")) {
 function openPreview(analysis, player = null) {
   human = player;
   preview.classList.toggle("analysis", analysis);
-  document.querySelector("#preview-title").textContent = human ? "Testing bot" : analysis ? "Analysis Board" : "Starting position";
+  const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
+  document.querySelector("#preview-title").textContent = human
+    ? "Play vs Computer · " + (levelNames[botLevel] || "Club")
+    : analysis ? "Analysis Board" : "Starting position";
   settings.open = false;
   preview.showModal();
   if (analysis) refreshLine();
@@ -425,33 +687,43 @@ function openPreview(analysis, player = null) {
   moves.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
 }
 
+function chosenSideBlack() {
+  const picked = setup.querySelector('input[name="side"]:checked')?.value || "white";
+  return picked === "random" ? Math.random() < 0.5 : picked === "black";
+}
+
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {
     const target = button.dataset.open;
     if (target === "analysis") return openPreview(true);
     if (target === "setup") {
-      setup.querySelector(flipped ? '[value="black"]' : '[value="white"]').checked = true;
+      const current = setup.querySelector('input[name="side"]:checked')?.value;
+      if (current !== "random") {
+        setup.querySelector(flipped ? 'input[name="side"][value="black"]' : 'input[name="side"][value="white"]').checked = true;
+      }
     }
     document.getElementById(target).showModal();
   };
 }
 document.querySelector("#apply").onclick = () => {
-  flipped = setup.querySelector(":checked").value === "black";
+  flipped = chosenSideBlack();
   setup.close();
   openPreview(false);
 };
 
 document.querySelector("#bot-start").onclick = () => {
-  engine.cancel();
+  cancelBot();
+  botLevel = Number(setup.querySelector('input[name="level"]:checked')?.value || 2);
+  flipped = chosenSideBlack();
   setup.close();
   line = new AnalysisLine();
   moves.replaceChildren();
-  flipped = setup.querySelector(":checked").value === "black";
   openPreview(true, flipped ? "Black" : "White");
 };
 preview.onclose = () => {
   closeMoveMenu();
-  engine.cancel();
+  cancelBot();
+  clearAnnotations();
   line = new AnalysisLine();
   moves.replaceChildren();
   selected = null;

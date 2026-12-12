@@ -122,18 +122,90 @@ h2 { font-size: 20px; letter-spacing: -.5px; line-height: 1.25 }
 p { color: var(--muted); margin-top: 9px }
 .primary { padding: 11px 18px; background: #f5c050; color: #101c2e; font-weight: 700; margin-top: 22px }
 .primary:hover { background: #ffd77d; color: #101c2e }
-dialog { width: min(94%,460px); padding: 22px }
-dialog::backdrop { background: #050912bc }
-fieldset { margin-top: 20px }
-fieldset { border: 1px solid var(--line); border-radius: 8px }
-label { margin-right: 20px; cursor: pointer }
+dialog { width: min(94%, 440px); padding: 24px }
+dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
+.setup-sub { font-size: 14px; color: var(--muted); margin-top: 6px }
+.setup-group { margin-top: 18px }
+.setup-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.segmented label {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #141820;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+.segmented label:hover { border-color: #3e485c; color: var(--ink) }
+.segmented label:has(:checked) {
+  border-color: #f5c050;
+  background: #f5c05018;
+  color: var(--ink);
+}
+.segmented label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
+.segmented input { position: absolute; opacity: 0; pointer-events: none }
+.swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 1px solid #ffffff44;
+  flex-shrink: 0;
+}
+.swatch-white { background: #f3f6ff }
+.swatch-black { background: #141820; border-color: #7d89a0 }
+.swatch-random { background: linear-gradient(90deg, #f3f6ff 50%, #141820 50%) }
+.setup-actions {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  gap: 10px;
+}
+.secondary {
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  background: #222834;
+  color: var(--ink);
+}
+.secondary:hover { background: #2c3444; color: #fff }
+.setup-actions .primary { padding: 10px 22px }
 #preview { width: min(96%, 88dvh); padding: 12px 22px }
 #preview:not(.analysis) :is(.notation, .board-settings), .analysis .setup-flip { display: none }
 .board-frame { position: relative }
+.board-arrows {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 4;
+  stroke: none;
+  fill: none;
+}
 .board button { padding: 0; border-radius: 0; aspect-ratio: 1 }
 .board .last-move { box-shadow: inset 0 0 0 3px #f5c050 }
 .board button:is(:hover, :focus-visible, [aria-pressed=true]) { outline: 3px solid #ffcc48; outline-offset: -3px }
-.board-settings { position: absolute; top: 0; right: 0; z-index: 1 }
+.board-settings { position: absolute; top: 0; right: 0; z-index: 5 }
 .board-settings summary {
   display: grid;
   place-items: center;
@@ -183,6 +255,16 @@ button[hidden], .move-menu[hidden], #preview:not(.analysis) .session { display: 
   z-index: 2;
   pointer-events: none;
 }
+.board .sliding::before {
+  transform: translate(var(--sx), var(--sy));
+  z-index: 3;
+  pointer-events: none;
+}
+.board .sliding.sliding-run::before {
+  transform: translate(0, 0);
+  transition: transform var(--sd, 220ms) cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+.board .marked { box-shadow: inset 0 0 0 999px var(--mark) }
 .board .zone.target:not(.projected)::after { background: #2ecc71ee }
 .board [data-piece].target::after { display: none }
 .board [data-piece].target { box-shadow: inset 0 0 0 3px #f5c050 }
