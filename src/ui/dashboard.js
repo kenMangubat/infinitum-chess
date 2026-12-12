@@ -407,7 +407,9 @@ function compute(play) {
   cancelBot();
   const startedAt = performance.now();
   const [minMs, maxMs] = botPaceRanges[botLevel] || botPaceRanges[2];
-  const targetDelay = play ? minMs + Math.random() * (maxMs - minMs) : 0;
+  const pace = minMs + Math.random() * (maxMs - minMs);
+  const allowance = clockState[line.side] / 30 + clockState.inc / 2;
+  const targetDelay = play ? Math.min(pace, allowance) : 0;
   engine.request(line, move => {
     if (!move) {
       turn.textContent = "Worker unavailable";
@@ -424,7 +426,7 @@ function compute(play) {
       board.querySelector('[data-index="' + move.to + '"]').classList.add("suggested");
       turn.textContent = moveNotation(move, line.legal);
     }
-  }, play ? botLevel : 3);
+  }, play ? botLevel : 3, { hint: !play, budgetMs: play ? targetDelay : 1000 });
 }
 suggest.onclick = () => compute(false);
 

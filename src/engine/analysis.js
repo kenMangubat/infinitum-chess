@@ -1,12 +1,31 @@
-// Runs in a dedicated worker. Each instance owns its search memory and history.
-function analyzePosition({ module, board, zones, ancestors, position, limit, roots, lines }) {
-  const { api, load, moves, apply, encode } = createCore(module, board, zones,
-    nodes => postMessage({ progress: nodes }));
-  api.beginSearch();
-  for (const prior of ancestors) {
-    load(prior);
-    api.remember();
+// Both workers need the same board profile and reversible branch history.
+function searchPosition(line) {
+  const ancestors = [];
+  for (let n = line.node.parent; n && ancestors.length < line.current.quiet; n = n.parent) {
+    ancestors.push(n.pos);
   }
+  return {
+    module: infinitumModule, board: diagram, zones: zoneSquares,
+    position: line.current, ancestors: ancestors.reverse()
+  };
+}
+
+function prepareSearch({ module, board, zones, ancestors, position }, progress) {
+  const workerCore = createCore(module, board, zones, progress);
+  workerCore.api.beginSearch();
+  for (const prior of ancestors) {
+    workerCore.load(prior);
+    workerCore.api.remember();
+  }
+  workerCore.load(position);
+  return workerCore;
+}
+
+// Runs in a dedicated worker. Each instance owns its search memory and history.
+function analyzePosition(request) {
+  const { position, limit, roots, lines } = request;
+  const { api, load, moves, apply, encode } = prepareSearch(request,
+    nodes => postMessage({ progress: nodes }));
   function findLine(depth, remaining) {
     load(position);
     // The shared move buffer is also used by replay, so refill it each pass.
@@ -58,10 +77,6 @@ class AnalysisEngine {
     this.cancel();
     const position = line.current;
     if (position.result || !validPosition(position) || !line.legal.length) return;
-    const ancestors = [];
-    for (let n = line.node.parent; n && ancestors.length < position.quiet; n = n.parent) {
-      ancestors.push(n.pos);
-    }
     const legal = new Map(line.legal.map(move => [core.encode(move), move]));
     const count = Math.min(threads, legal.size);
     const wanted = Math.max(1, lines);
@@ -101,13 +116,12 @@ class AnalysisEngine {
       report(latest);
     };
 
-    const source = [squareName, moveNotation, createCore, analyzePosition]
+    const source = [squareName, moveNotation, createCore, prepareSearch, analyzePosition]
       .map(fn => fn.toString()).join("\n") + "\nonmessage = e => analyzePosition(e.data);";
     const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
     try {
       const request = {
-        module: infinitumModule, board: diagram, zones: zoneSquares, lines: wanted,
-        position, ancestors: ancestors.reverse(), limit: AnalysisEngine.maxDepth
+        ...searchPosition(line), lines: wanted, limit: AnalysisEngine.maxDepth
       };
       for (const [i, roots] of groups.entries()) {
         const worker = new Worker(url);
