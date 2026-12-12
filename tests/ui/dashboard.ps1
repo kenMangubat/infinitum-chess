@@ -64,11 +64,24 @@ if ($html -notmatch '(?s)dist/infinitum.js.*src/rules/board.js.*src/rules/moveme
 Write-Output "Analysis workspace and engine layout checks passed"
 
 $ui = Get-Content -Raw (Join-Path $root "src/ui/dashboard.js")
+$setupActions = [regex]::Match($html, '(?s)<div class="actions setup-actions">(.*?)</div>').Groups[1].Value
+if ([regex]::Matches($setupActions, '<button').Count -ne 1 -or !$setupActions.Contains('id="bot-start"') -or
+    $css -notmatch '#setup \.setup-actions button\s*\{[^}]*width: 100%' -or
+    $ui.Contains('querySelector("#apply")') -or $css -match '#setup \.setup-actions\s*\{[^}]*(display: grid|grid-template-columns)') {
+    throw "Expected Start game as the only full-width setup action"
+}
+if (!$html.Contains('<title>Infinitum</title>') -or
+    $html -notmatch '<link rel="icon" [^>]*href="assets/icons/wizard\.png"' -or
+    !$ui.Contains('document.title = human ? "Play" : "Analysis"') -or
+    $ui -notmatch 'preview\.onclose = \(\) => \{\s*document\.title = dashboardTitle;') {
+    throw "Expected the wizard tab icon and mode titles with dashboard title restored on close"
+}
+Write-Output "Tab icon and title checks passed"
 if (!$ui.Contains('variations?.slice(0, options.lines)') -or
     !$ui.Contains('engineLines[i].move') -or !$ui.Contains('variationEl.title = engineLines.map(')) {
     throw "Board arrows and continuation text must use the same selected engine lines"
 }
-if (!$ui.Contains('if (analysis) flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openPreview(true)')) {
+if (!$ui.Contains('flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openBoard()')) {
     throw "Analysis must open White-side up independently of the bot setup"
 }
 foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign") {
@@ -86,12 +99,13 @@ if ($html -notmatch '(?s)class="board-frame">\s*<div id="clocks".*data-clock="Wh
 Write-Output "Board orientation and bot control wiring checks passed"
 
 $intro = Get-Content -Raw (Join-Path $root "src/ui/intro.js")
-if ($intro -notmatch 'setTimeout\(.*?,\s*(\d+)\)') { throw "Missing intro timeout" }
-$duration = [int]$Matches[1]
-if ($duration -lt 7000 -or $duration -gt 8000) { throw "Intro should last 7 to 8 seconds" }
-if ($css -notmatch 'animation: unveil ([\d.]+)s ([\d.]+)s') { throw "Missing logo reveal" }
-if ([math]::Round(([double]$Matches[1] + [double]$Matches[2]) * 1000) -ne $duration) {
-    throw "Logo reveal and intro end times differ"
+if ($intro -notmatch 'const orbMs = 5000;' -or $intro -notmatch 'const logoMs = (\d+);') {
+    throw "Expected a five-second orb followed by a timed logo"
+}
+if ([int]$Matches[1] -lt 2000 -or [int]$Matches[1] -gt 3000) { throw "Expected a 7 to 8 second minimum intro" }
+if ($intro -notmatch '(?s)await wait\(orbMs\);\s*intro\.classList\.add\("loading"\);\s*await logoReady;\s*await wait\(logoMs\);.*?await loaded;\s*intro\.close\(\);\s*canvas.width = 0;\s*intro\.classList\.remove' -or
+    !$html.Contains('class="intro-rim"') -or $css -notmatch 'animation: rim-spin [\d.]+s linear infinite') {
+    throw "The logo rim must keep spinning until both the minimum logo time and page load finish"
 }
 Write-Output "Intro timing checks passed"
 

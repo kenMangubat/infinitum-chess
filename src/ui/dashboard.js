@@ -1,6 +1,7 @@
 const board = document.querySelector(".board");
 const arrowLayer = document.querySelector(".board-arrows");
 const preview = document.querySelector("#preview");
+const dashboardTitle = document.title;
 const setup = document.querySelector("#setup");
 let line = new AnalysisLine();
 let human = null;
@@ -32,7 +33,7 @@ function botTurn() {
 }
 
 function interactive() {
-  return preview.classList.contains("analysis") && line.legal.length > 0 &&
+  return preview.open && line.legal.length > 0 &&
     (!human || (line.cursor === line.last && !botTurn()));
 }
 const moves = document.querySelector("#moves");
@@ -333,8 +334,7 @@ function animateSlide(slide) {
 
 function renderTile(x, y) {
   const index = y * 10 + x;
-  const analysis = preview.classList.contains("analysis");
-  const piece = analysis ? line.current.cells[index] : referenceBoard.rows[y][x];
+  const piece = line.current.cells[index];
   const editable = interactive() && piece !== "#";
   const tile = document.createElement(editable ? "button" : "i");
 
@@ -349,8 +349,8 @@ function renderTile(x, y) {
     tile.style.setProperty("--mark", (markColors[boardMarks.get(index)] || markColors.orange).sq);
   }
   if (piece !== ".") tile.dataset.piece = piece;
-  if (analysis && (index === line.current.from || index === line.current.to)) tile.classList.add("last-move");
-  if (analysis && line.inCheck &&
+  if (index === line.current.from || index === line.current.to) tile.classList.add("last-move");
+  if (line.inCheck &&
       ((line.side === "White" && piece === "K") || (line.side === "Black" && piece === "k"))) {
     tile.classList.add("in-check");
   }
@@ -487,7 +487,7 @@ function scoreLabel(score) {
 }
 
 function syncAnalysis() {
-  if (human || !preview.open || !preview.classList.contains("analysis")) return;
+  if (human || !preview.open) return;
   const enabled = engineToggle.getAttribute("aria-checked") === "true";
   if (enabled && analyzedPosition === line.current && !line.current.result) return;
   stopAnalysis();
@@ -895,7 +895,6 @@ navigation.onclick = event => {
 };
 
 preview.addEventListener("keydown", event => {
-  if (!preview.classList.contains("analysis")) return;
   if (event.key === "Escape" && !engineOptions.hidden && !settings.open && moveMenu.hidden) {
     event.preventDefault();
     expandEngineSettings(false);
@@ -983,25 +982,24 @@ for (const dialog of document.querySelectorAll("dialog[aria-labelledby]")) {
   };
   dialog.querySelector(".row").append(close);
 }
-function openPreview(analysis, player = null) {
+function openBoard(player = null) {
   human = player;
-  if (analysis) flipped = player === "Black";
+  flipped = player === "Black";
   preview.classList.toggle("bot-game", !!player);
-  preview.classList.toggle("analysis", analysis);
   const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
   document.querySelector("#preview-title").textContent = human
     ? "Play vs Computer · " + (levelNames[botLevel] || "Club")
-    : analysis ? "Analysis Board" : "Starting position";
+    : "Analysis Board";
   settings.open = false;
   preview.showModal();
+  document.title = human ? "Play" : "Analysis";
   if (human) {
     for (const clock of clocksEl.children) {
       clock.querySelector(".clock-player").textContent = clock.dataset.clock === human ? "You" : "Computer";
     }
     startClocks(selectedTc);
   }
-  if (analysis) refreshLine();
-  else showPosition(flipped);
+  refreshLine();
   moves.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
 }
 
@@ -1013,15 +1011,10 @@ function chosenSideBlack() {
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {
     const target = button.dataset.open;
-    if (target === "analysis") return openPreview(true);
+    if (target === "analysis") return openBoard();
     document.getElementById(target).showModal();
   };
 }
-document.querySelector("#apply").onclick = () => {
-  flipped = chosenSideBlack();
-  setup.close();
-  openPreview(false);
-};
 
 document.querySelector("#bot-start").onclick = () => {
   cancelBot();
@@ -1030,9 +1023,10 @@ document.querySelector("#bot-start").onclick = () => {
   setup.close();
   line = new AnalysisLine();
   moves.replaceChildren();
-  openPreview(true, player);
+  openBoard(player);
 };
 preview.onclose = () => {
+  document.title = dashboardTitle;
   expandEngineSettings(false);
   stopAnalysis();
   closeMoveMenu();

@@ -208,14 +208,11 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 .tc-categories label:has(:checked) { background: #303846 }
 .tc-presets { margin-top: 10px; font-variant-numeric: tabular-nums }
 #setup .setup-actions {
-  display: grid;
-  grid-template-columns: 2fr 3fr;
-  gap: 12px;
   margin-top: 24px;
   padding-top: 18px;
   border-top: 1px solid var(--line);
 }
-#setup .setup-actions button { margin: 0; padding: 6px; min-height: 46px }
+#setup .setup-actions button { width: 100%; margin: 0; padding: 6px; min-height: 46px }
 .secondary {
   padding: 10px 16px;
   border: 1px solid var(--line);
@@ -226,7 +223,6 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 @media (max-width: 400px) {
   #setup-title { font-size: 18px; gap: 8px }
   .setup-group label, #setup .setup-actions button { font-size: 13px; gap: 4px }
-  #setup .setup-actions { grid-template-columns: 1fr 1.2fr; gap: 8px }
   .side-picker label:has(:checked)::after { right: 6px; top: 5px }
 }
 @media (max-height: 600px) {
@@ -289,8 +285,6 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 .clock.active .clock-time { background: #f5c050; color: #171b23 }
 .clock.low .clock-time { color: #ff9494 }
 .clock.low.active .clock-time { background: #aa303a; color: white }
-#preview { width: min(96%, 88dvh); padding: 12px 22px }
-#preview:not(.analysis) :is(.notation, .board-settings, .clocks), .analysis .setup-flip { display: none }
 .board-frame { position: relative }
 .board-arrows {
   position: absolute;
@@ -331,7 +325,7 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 .board-menu { padding: 4px; border-radius: 10px }
 .board-menu button { width: 100%; justify-content: flex-start; color: var(--ink) }
 .board-menu button:hover { color: #f5c050 }
-button[hidden], .move-menu[hidden], #preview:not(.analysis) .session { display: none }
+button[hidden], .move-menu[hidden] { display: none }
 .session, .actions { display: flex; align-items: center; justify-content: space-between; gap: 8px }
 .session { padding: 8px 14px; color: var(--muted); font-size: 13px }
 .actions { margin-top: 18px; flex-wrap: wrap }
@@ -662,24 +656,57 @@ body:has(#intro[open]) { overflow: hidden }
 }
 #intro::backdrop { background: #060709 }
 #intro canvas { display: block; width: 100%; height: 100% }
-#intro img {
+.intro-logo {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: min(320px, 72vw);
-  height: auto;
+  width: min(380px, 86vw, 166dvh);
+  padding: min(24px, 5.4vw, 10dvh) min(30px, 6.8vw, 13dvh);
   transform: translate(-50%, -50%);
-  filter: drop-shadow(0 0 22px #f9b22355);
+  border-radius: 24px;
+  filter: drop-shadow(0 0 6px #ffa72b99);
+}
+.intro-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.intro-rim {
+  position: absolute;
+  inset: 0;
+  padding: 3px;
+  border-radius: inherit;
+  overflow: hidden;
+  background: #ffc44040;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #intro[open].animated img { animation: unveil 1.4s 6.1s both }
+  #intro.animated:not(.loading) .intro-logo { opacity: 0 }
+  #intro[open].loading .intro-logo { animation: unveil .72s both }
+  #intro[open].loading .intro-rim::before {
+    content: "";
+    position: absolute;
+    width: 112%;
+    aspect-ratio: 1;
+    left: 50%;
+    top: 50%;
+    background: repeating-conic-gradient(from -65deg,
+      transparent 0deg, #ff9a0033 30deg, #ffae16 76deg, #ffda58 98deg,
+      #fffbd2 110deg, #ffcd44 115deg, transparent 132deg 180deg);
+    animation: rim-spin 2.2s linear infinite;
+  }
   .arrived main { animation: enter .65s ease-out both }
   .arrived .modes { animation: rise .65s 80ms ease-out both }
 }
+@keyframes rim-spin {
+  from { transform: translate(-50%, -50%) rotate(0turn) }
+  to { transform: translate(-50%, -50%) rotate(1turn) }
+}
 @keyframes unveil {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(.64) }
-  32% { opacity: 1; transform: translate(-50%, -50%) scale(1.04) }
-  52%, 100% { opacity: 1; transform: translate(-50%, -50%) scale(1) }
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.74) }
+  60% { opacity: 1; transform: translate(-50%, -50%) scale(1.035) }
+  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) }
 }
 @keyframes enter { from { opacity: 0 } to { opacity: 1 } }
 @keyframes rise {

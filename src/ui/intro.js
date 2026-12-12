@@ -1,4 +1,4 @@
-﻿// Decorative canvas only. The dashboard remains accessible if animation is unavailable.
+// Decorative canvas only. The dashboard remains accessible if animation is unavailable.
 (async () => {
   const intro = document.querySelector("#intro");
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -14,6 +14,24 @@
     await loaded;
     intro.close();
     return;
+  }
+
+  const orbMs = 5000;
+  const logoMs = 2500;
+  const logo = intro.querySelector("img");
+  const logoReady = logo.decode ? logo.decode().catch(() => {}) : Promise.resolve();
+
+  function wait(ms) {
+    if (motion.matches) return Promise.resolve();
+    return new Promise(resolve => {
+      const timer = setTimeout(stop, ms);
+      motion.addEventListener("change", stop);
+      function stop() {
+        clearTimeout(timer);
+        motion.removeEventListener("change", stop);
+        resolve();
+      }
+    });
   }
 
   const tau = Math.PI * 2;
@@ -68,8 +86,9 @@
   function draw(now) {
     const t = Math.max(0, (now - start) / 1000);
     const gather = smooth(t / 2.6);
-    const collapse = smooth((t - 5.3) / .8);
-    const burst = Math.max(0, t - 6.1);
+    const release = t - orbMs / 1000;
+    const collapse = smooth(1 + release / .8);
+    const burst = Math.max(0, release);
     const radius = (12 + 101 * gather + 4 * Math.sin(t * 4)) * (1 - collapse);
     ctx.clearRect(-width / 2, -height / 2, width, height);
     ctx.globalCompositeOperation = "lighter";
@@ -100,13 +119,13 @@
 
     // A narrow horizontal flare peaks as the orb releases the logo.
     ctx.globalAlpha = smooth(t * 3) * (1 - smooth(burst * 2));
-    const pulse = Math.exp(-(((t - 6.1) / .18) ** 2));
+    const pulse = Math.exp(-((release / .18) ** 2));
     glow(42 + 60 * gather + 170 * pulse, [[0,"#fffce3"], [.2,"#ffd251bf"], [1,"#ff900000"]]);
     ctx.save();
     ctx.scale(1, .026 + pulse * .06);
     glow(340 + pulse * 380, [[0,"#fffdda"], [.25,"#ffc04770"], [1,"#ffa02200"]]);
     ctx.restore();
-    frame = requestAnimationFrame(draw);
+    if (burst < 1) frame = requestAnimationFrame(draw);
   }
 
   intro.classList.add("animated");
@@ -115,22 +134,17 @@
   resize();
   frame = requestAnimationFrame(draw);
 
-  await new Promise(resolve => {
-    const timer = setTimeout(stop, 7500);
-    motion.addEventListener("change", stop);
-    function stop() {
-      clearTimeout(timer);
-      motion.removeEventListener("change", stop);
-      resolve();
-    }
-  });
+  await wait(orbMs);
+  intro.classList.add("loading");
+  await logoReady;
+  await wait(logoMs);
   cancelAnimationFrame(frame);
   window.removeEventListener("resize", resize);
-  canvas.width = 0;
-  intro.classList.remove("animated");
 
-  // Keep the static logo visible if the dashboard needs longer to load.
+  // Keep the CSS rim spinning through slow page loads.
   await loaded;
   intro.close();
+  canvas.width = 0;
+  intro.classList.remove("animated", "loading");
   document.body.classList.add("arrived");
 })();

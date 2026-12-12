@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Dashboard | Chess Infinitum</title>
+  <title>Infinitum</title>
+  <link rel="icon" type="image/png" sizes="100x100" href="assets/icons/wizard.png">
   <link rel="stylesheet" href="src/ui/styles/dashboard.css">
   <script defer src="dist/infinitum.js"></script>
   <script defer src="src/rules/board.js"></script>
@@ -15,7 +16,10 @@
 <body id="dashboard">
   <dialog id="intro" closedby="none" aria-label="Loading Chess Infinitum">
     <canvas aria-hidden="true"></canvas>
-    <img src="assets/infinitumlogo.png" alt="Chess Infinitum" width="320" height="100">
+    <div class="intro-logo">
+      <span class="intro-rim" aria-hidden="true"></span>
+      <img src="assets/infinitumlogo.png" alt="Chess Infinitum" width="320" height="100" fetchpriority="high">
+    </div>
   </dialog>
   <script src="src/ui/intro.js"></script>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -104,7 +108,6 @@
       </div>
     </div>
     <div class="actions setup-actions">
-      <button id="apply" class="secondary">Preview board</button>
       <button class="primary" id="bot-start">Start game<svg aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
   </dialog>
@@ -120,11 +123,10 @@
       <button class="primary" id="confirm-action"></button>
     </div>
   </dialog>
-  <dialog id="preview" aria-labelledby="preview-title">
+  <dialog id="preview" class="analysis" aria-labelledby="preview-title">
     <section class="preview-controls">
       <div class="row">
-        <h2 id="preview-title">Starting position</h2>
-        <button class="setup-flip" data-flip aria-label="Flip board" title="Flip board"><svg><use href="#flip"/></svg></button>
+        <h2 id="preview-title">Analysis Board</h2>
       </div>
       <div class="session">
         <span id="turn" role="status"></span>
