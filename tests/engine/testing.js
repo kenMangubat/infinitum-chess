@@ -10,14 +10,17 @@ const files = ["rules/board.js", "rules/movement.js", "engine/testing.js", "engi
 const workers = [];
 class TestWorker {
   constructor(url) { this.script = resolveObjectURL(url); workers.push(this); }
-  postMessage(request) { this.request = request; }
+  postMessage(request) {
+    this.request = request;
+    if (request.position) this.initial = request;
+  }
   terminate() { this.stopped = true; }
   send(data) { this.onmessage({ data }); }
 }
 
 const source = fs.readFileSync(path.join(__dirname, "../../dist/infinitum.js"), "utf8") + "\n" + files.map(file => fs.readFileSync(path.join(__dirname, "../../src", file), "utf8")).join("\n");
-const { AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, initialPosition, legalMoves, AnalysisEngine, core } =
-  vm.runInNewContext(source + "\n({ AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, initialPosition, legalMoves, AnalysisEngine, core })",
+const { AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, searchRoot, initialPosition, legalMoves, AnalysisEngine, core } =
+  vm.runInNewContext(source + "\n({ AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, searchRoot, initialPosition, legalMoves, AnalysisEngine, core })",
     { Worker: TestWorker, Blob, URL, atob, setTimeout, clearTimeout });
 
 const engine = new TestingEngine();
@@ -134,6 +137,99 @@ for (let n = 0; n < 80 && line.legal.length; n++) {
 }
 console.log("Bot selection, centralized rules, worker cancellation, checkmate, and replay checks passed");
 
+// Synthetic test positions for the current training profile. Determine the
+// answer from every legal reply, without treating an engine score as proof.
+function orient(pieces, black) {
+  if (!black) return puzzle(pieces, "White");
+  const mirrored = Object.fromEntries(Object.entries(pieces).map(([sq, piece]) =>
+    [99 - sq, String.fromCharCode(piece.charCodeAt(0) ^ 32)]));
+  return puzzle(mirrored, "Black");
+}
+function testTactics() {
+  const cases = [
+    [{10:"k", 32:"R", 74:"W", 95:"K"}, "projected Wizard"],
+    [{10:"k", 71:"R", 74:"R", 95:"K"}, "projected rook"],
+    [{80:"k", 71:"R", 74:"N", 95:"K"}, "projected knight"],
+    [{19:"k", 17:"P", 28:"R", 95:"K"}, "knight promotion"],
+    [{19:"k", 20:"P", 23:"R", 95:"K"}, "a-file promotion"]
+  ];
+  for (const [pieces, label] of cases) {
+    for (const black of [false, true]) {
+      const game = orient(pieces, black);
+      const answers = [];
+      for (const move of game.legal) {
+        assert(game.record(move.from, move.to, move.promotion || move.castle || ""));
+        if (game.current.result?.includes("Checkmate")) answers.push(move);
+        game.step("previous");
+      }
+      assert(answers.length > 0, label);
+      if (label.startsWith("projected")) assert(answers.every(m => m.virtual));
+      if (label === "knight promotion") assert(answers.every(m => m.promotion === "N"));
+      const { api } = prepareSearch(searchPosition(game));
+      for (let d = 1; d <= 3; ++d) {
+        assert.equal(api.iteration(d, 0), black ? -29999 : 29999, label);
+        const best = new Uint32Array(api.memory.buffer, api.variation(), 1)[0];
+        assert(answers.some(m => core.encode(m) === best), label);
+      }
+    }
+  }
+  // Quiet setups that late-move reductions used to miss. Prove the solution
+  // by trying every defense and every mating reply through the board API.
+  const mates = pos => core.moves(pos).some(m => {
+    const next = core.apply(pos, m);
+    return core.api.inCheck(Number(next.side === "Black")) && core.api.legal() === 0;
+  });
+  for (const [king, wizard] of [[2,74], [10,48], [19,33], [39,42], [50,48]]) {
+    for (const black of [false, true]) {
+      const game = orient({95:"K", [king]:"k", [wizard]:"W"}, black);
+      assert(!mates(game.current));
+      const solutions = game.legal.filter(m => {
+        const after = core.apply(game.current, m);
+        const replies = core.moves(after);
+        return replies.length && replies.every(r => mates(core.apply(after, r)));
+      });
+      assert.equal(solutions.length, 1);
+      const { api } = prepareSearch(searchPosition(game));
+      api.iteration(1, 0);
+      api.iteration(2, 0);
+      assert.equal(api.iteration(3, 0), black ? -29997 : 29997);
+      assert.equal(new Uint32Array(api.memory.buffer, api.variation(), 1)[0], core.encode(solutions[0]));
+    }
+  }
+  console.log("20 enumerated projection, promotion and forced Wizard mate puzzles passed");
+}
+testTactics();
+
+// Static features and evaluation signs should mirror across the whole board.
+for (const pieces of [
+  {95:"K", 5:"k", 74:"N", 63:"P", 64:"P", 53:"b", 37:"p"},
+  {95:"K", 5:"k", 72:"P", 52:"P", 36:"p"},
+  {92:"K", 4:"k", 51:"Q"}
+]) {
+  const scores = [false, true].map(black => {
+    const game = orient(pieces, black);
+    const { api } = prepareSearch(searchPosition(game));
+    return api.iteration(2, 0);
+  });
+  assert.equal(scores[0] + scores[1], 0);
+}
+// A bad aspiration hint must widen in both directions. A worker may only
+// discard a batch whose score cannot reach the coordinator's threshold.
+for (const estimate of [-900, 900]) {
+  const game = new AnalysisLine();
+  const { api } = prepareSearch(searchPosition(game));
+  const roots = game.legal.map(core.encode);
+  const probe = {
+    memory: api.memory, output: api.output,
+    windowSearch(d, count, alpha, beta) {
+      assert.equal(count, roots.length);
+      return Math.min(beta, Math.max(alpha, 27));
+    }
+  };
+  assert.equal(searchRoot(probe, 4, roots, { estimate }), 27);
+  assert.equal(searchRoot(probe, 4, roots, { estimate }, 27), null);
+}
+
 // Run the exact Blob worker script in an isolated thread with browser-style messaging.
 async function runWorker(job, limit) {
   const script = await job.script.text();
@@ -155,7 +251,8 @@ async function runWorker(job, limit) {
         if (code) reject(new Error("Worker exit " + code));
         else resolve();
       });
-      thread.postMessage({ ...job.request, limit });
+      // Exercise the worker through a contiguous depth range in isolation.
+      thread.postMessage(job.initial ? { ...job.initial, end: limit } : job.request);
     });
   } finally {
     await thread.terminate();
@@ -189,6 +286,62 @@ async function testBot() {
   workers.at(-1).send({ code: -999, done: true });
   assert.equal(played[1], null);
   console.log("Bot profiles, tactical defenses, worker search, hints and deadline passed");
+}
+
+// Run the actual coordinator against persistent worker contexts. Complete
+// batches out of order and verify the entire frontier at every depth.
+async function testScheduling() {
+  const analysis = new AnalysisEngine(), opening = new AnalysisLine();
+  const reports = [];
+  const receive = result => { assert(result); reports.push(result); };
+  analysis.request(opening, receive, undefined, { threads: 3, lines: 3 });
+  const pool = analysis.pool.slice();
+  for (const worker of pool) {
+    worker.context = vm.runInNewContext((await worker.script.text()) + "\nonmessage",
+      { postMessage: message => worker.send(message) });
+  }
+  const roots = new Map();
+  let seeded = false;
+  for (let i = 0; i < 100 && reports.length < 4; ++i) {
+    const worker = pool.find(w => w.busy);
+    assert(worker, "Queue stalled");
+    const job = worker.request;
+    if (job.floor > -32000) seeded = true;
+    for (let d = job.start; d <= job.end; d++) {
+      const seen = roots.get(d) || new Set();
+      job.roots.forEach(m => { assert(!seen.has(m)); seen.add(m); });
+      roots.set(d, seen);
+    }
+    worker.context({ data: job });
+  }
+  assert(seeded);
+  assert.deepEqual(reports.map(r => r.depth), [1, 2, 3, 4]);
+  for (const r of reports) {
+    assert.equal(roots.get(r.depth).size, opening.legal.length);
+    assert.equal(new Set(r.variations.map(v => v.best)).size, 3);
+    assert(r.variations.every((v, i, all) => opening.legal.includes(v.move) &&
+      (!i || v.score <= all[i-1].score)));
+  }
+  const top = reports.at(-1);
+  assert(opening.record(top.move.from, top.move.to, top.move.castle || ""));
+  analysis.request(opening, receive);
+  const retained = analysis.pool[0];
+  assert(pool.includes(retained));
+  pool.forEach(w => w.send(reports[0]));
+  assert.equal(reports.length, 4);
+  retained.context({ data: retained.request }); // Drain the previous position.
+  assert.equal(reports.length, 4);
+  assert.equal(retained.request.hints[0].best, top.reply);
+  retained.context({ data: retained.request });
+  assert.deepEqual(reports.slice(4).map(r => r.depth), [1, 2, 3]);
+  assert(reports.slice(4).every(r => opening.legal.includes(r.move)));
+  opening.step("first");
+  analysis.request(opening, receive);
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert(retained.stopped && analysis.pool[0] !== retained);
+  assert.equal(analysis.pool[0].request.hints[0].best, top.best);
+  analysis.cancel();
+  console.log("Dynamic batches, shared score thresholds, legal hints and stale results passed");
 }
 
 async function testAnalysis() {
@@ -344,4 +497,4 @@ function selfPlay() {
 }
 
 if (process.argv.includes("--self-play")) selfPlay();
-testBot().then(testAnalysis).catch(error => { console.error(error); process.exitCode = 1; });
+testBot().then(testAnalysis).then(testScheduling).catch(error => { console.error(error); process.exitCode = 1; });

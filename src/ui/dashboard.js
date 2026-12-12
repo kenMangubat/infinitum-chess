@@ -444,8 +444,8 @@ function showNodes(nodes) {
   nodeCount.textContent = count + " nodes";
 }
 
-function stopAnalysis() {
-  analyzer.cancel();
+function stopAnalysis(restarting = false) {
+  if (!restarting) analyzer.cancel();
   nodeCount.textContent = "";
   analyzedPosition = null;
   engineLines = [];
@@ -490,7 +490,7 @@ function syncAnalysis() {
   if (human || !preview.open) return;
   const enabled = engineToggle.getAttribute("aria-checked") === "true";
   if (enabled && analyzedPosition === line.current && !line.current.result) return;
-  stopAnalysis();
+  stopAnalysis(enabled && !line.current.result);
   enginePanel.hidden = false;
   evaluation.hidden = !enabled;
   preview.classList.toggle("evaluating", enabled);

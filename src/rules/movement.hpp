@@ -29,6 +29,8 @@ struct Position {
     Byte side, rights, castled, quiet;
     Byte king[2];
     Key key;
+    // Two 64-bit words per side cover the 100 diagram indices, including holes.
+    Key occupied[2][2];
 };
 static_assert(__builtin_offsetof(Position, quiet) == 103);
 
@@ -65,14 +67,20 @@ inline Key state(const Position& p) {
 }
 inline void load(Position& p) {
     p.key = state(p);
+    for (auto& side : p.occupied) side[0] = side[1] = 0;
     for (int i = 0; i < squares; ++i) {
         char ch = p.cells[i];
+        if (ch >= 'A') p.occupied[ch >= 'a'][i >> 6] |= Key(1) << (i & 63);
         if (kind(ch) == 'K') p.king[ch == 'k'] = i;
         p.key ^= pieces[i][int(ch)];
     }
 }
 inline void put(Position& p, int square, char value) {
-    p.key ^= pieces[square][int(p.cells[square])] ^ pieces[square][int(value)];
+    char before = p.cells[square];
+    Key bit = Key(1) << (square & 63);
+    if (before >= 'A') p.occupied[before >= 'a'][square >> 6] &= ~bit;
+    if (value >= 'A') p.occupied[value >= 'a'][square >> 6] |= bit;
+    p.key ^= pieces[square][int(before)] ^ pieces[square][int(value)];
     p.cells[square] = value;
 }
 
@@ -110,26 +118,38 @@ inline bool attacks(char k, int d, bool adjacent, int side) {
     if (k == 'P') return adjacent && (side ? d == 5 || d == 7 : d == 4 || d == 6);
     return k == 'Q' || k == 'W' || (d < 4 ? k == 'R' : k == 'B');
 }
-inline bool checked(const Position& p, int side) {
-    int target = p.king[side], enemy = side ^ 1;
+// Stop as soon as the visitor accepts an attacker. Geometric threats and
+// exchange probes share the same ray, jump and zone traversal.
+template<class Visit>
+inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit) {
     for (int d = 0; d < 16; ++d) {
         int first = next[target][d];
         for (int j = first; j >= 0; j = next[j][d]) {
             char ch = p.cells[j];
             if (ch != '.') {
-                if (ours(ch, enemy) && attacks(kind(ch), d, j == first, enemy)) return true;
+                if (ours(ch, enemy) && attacks(kind(ch), d, j == first, enemy) && visit(j, false)) return true;
                 break;
             }
             if (zoneOwner[j] == enemy) {
                 for (int z : zone[enemy]) {
                     char piece = p.cells[z];
-                    if (ours(piece, enemy) && attacks(kind(piece), d, j == first, enemy)) return true;
+                    if (ours(piece, enemy) && attacks(kind(piece), d, j == first, enemy) && visit(z, true)) return true;
                 }
             }
             if (d >= 8) break;
         }
     }
     return false;
+}
+
+inline bool checked(const Position& p, int side) {
+    return visitAttackers(p, p.king[side], side ^ 1, [](int, bool) { return true; });
+}
+inline bool allowedVictim(char k, char victim, int side) {
+    return !ours(victim, side) && kind(victim) != 'K' && !(k == 'K' && kind(victim) == 'W');
+}
+inline bool promotes(char k, int b, int side) {
+    return k == 'P' && next[b][side ? 2 : 3] < 0;
 }
 
 // At most 92 actual origins plus 4 virtual origin/piece pairs, each
@@ -161,54 +181,80 @@ inline void addCastles(const Position& p, Moves& moves) {
     }
 }
 
-// Generate candidates in the original UI order. Both callers verify the
-// resulting King's safety, including the final castling square, with legalAfter.
-inline void generate(const Position& p, Moves& moves) {
-    moves.count = 0;
-    addCastles(p, moves);
-    Byte seen[squares] = {};
-    int forward = p.side ? 2 : 3;
-    for (int a = 0; a < squares; ++a) {
-        if (!ours(p.cells[a], p.side)) continue;
-        char k = kind(p.cells[a]);
-        auto add = [&](int b, bool projected) {
-            if (seen[b] == a + 1) return;
-            char victim = p.cells[b];
-            if (ours(victim, p.side) || kind(victim) == 'K' ||
-                (k == 'K' && kind(victim) == 'W')) return;
-            seen[b] = a + 1;
-            if (k == 'P' && next[b][forward] < 0) {
-                for (int i = 1; i <= 4; ++i) moves.add(pack(a, b, i, projected));
-            } else moves.add(pack(a, b, 0, projected));
-        };
-        auto project = [&](int origin) {
-            bool indirect = origin != a;
-            if (k == 'P') {
-                int one = next[origin][forward];
-                if (one >= 0 && p.cells[one] == '.') add(one, indirect);
-                for (int dx = 0; dx <= 1; ++dx) {
-                    int d = p.side ? (dx ? 4 : 6) : (dx ? 7 : 5);
-                    int b = next[origin][d];
-                    if (b >= 0 && p.cells[b] != '.') add(b, indirect);
-                }
-                return;
+// The evaluation can visit the same destinations without constructing moves.
+// Empty pawn pushes are included, occupied diagonals are subject to the caller's
+// target filter. A projected piece still blocks its own original square.
+template<class Add>
+inline void destinations(const Position& p, int side, int a, char k, Add add) {
+    int forward = side ? 2 : 3;
+    auto project = [&](int origin) {
+        bool indirect = origin != a;
+        if (k == 'P') {
+            int one = next[origin][forward];
+            if (one >= 0 && p.cells[one] == '.') add(one, indirect);
+            for (int dx = 0; dx <= 1; ++dx) {
+                int d = side ? (dx ? 4 : 6) : (dx ? 7 : 5);
+                int b = next[origin][d];
+                if (b >= 0 && p.cells[b] != '.') add(b, indirect);
             }
-            int start = k == 'N' ? 8 : k == 'B' ? 4 : 0;
-            int end = k == 'N' ? 16 : k == 'R' ? 4 : 8;
-            for (int d = start; d < end; ++d) {
-                for (int b = next[origin][d]; b >= 0; b = next[b][d]) {
-                    add(b, indirect);
-                    if (p.cells[b] != '.' || k == 'K' || k == 'N') break;
-                }
+            return;
+        }
+        int start = k == 'N' ? 8 : k == 'B' ? 4 : 0;
+        int end = k == 'N' ? 16 : k == 'R' ? 4 : 8;
+        for (int d = start; d < end; ++d) {
+            for (int b = next[origin][d]; b >= 0; b = next[b][d]) {
+                add(b, indirect);
+                if (p.cells[b] != '.' || k == 'K' || k == 'N') break;
             }
-        };
-        project(a);
-        if (zoneOwner[a] == p.side)
-            for (int z : zone[p.side]) if (p.cells[z] == '.') project(z);
-    }
+        }
+    };
+    project(a);
+    if (zoneOwner[a] == side)
+        for (int z : zone[side]) if (p.cells[z] == '.') project(z);
 }
 inline bool legalAfter(const Position& child) { return !checked(child, child.side ^ 1); }
+
+// The early exit mode is only used to establish the existence of a legal move.
+// Normal generation preserves the diagram order used by the board.
+template<bool tacticalOnly = false, bool existenceOnly = false>
+inline bool generate(const Position& p, Moves& moves) {
+    moves.count = 0;
+    if (!tacticalOnly && !existenceOnly) addCastles(p, moves);
+    Byte seen[squares] = {};
+    for (int word = 0; word < 2; ++word) {
+        Key occupied = p.occupied[p.side][word];
+        while (occupied) {
+            int a = word * 64 + __builtin_ctzll(occupied);
+            occupied &= occupied - 1;
+            char k = kind(p.cells[a]);
+            destinations(p, p.side, a, k, [&](int b, bool projected) {
+                char victim = p.cells[b];
+                bool promote = promotes(k, b, p.side);
+                if (tacticalOnly && !promote && victim == '.') return;
+                if (seen[b] == a + 1 || !allowedVictim(k, victim, p.side)) return;
+                seen[b] = a + 1;
+                if (promote) {
+                    for (int i = 1; i <= 4; ++i) moves.add(pack(a, b, i, projected));
+                } else moves.add(pack(a, b, 0, projected));
+            });
+            if (existenceOnly) {
+                for (int i = 0; i < moves.count; ++i)
+                    if (legalAfter(play(p, moves.list[i]))) return true;
+                moves.count = 0;
+            }
+        }
+    }
+    if (existenceOnly) {
+        addCastles(p, moves);
+        for (int i = 0; i < moves.count; ++i)
+            if (legalAfter(play(p, moves.list[i]))) return true;
+    }
+    return false;
+}
 inline bool insufficient(const Position& p) {
+    const auto& o = p.occupied;
+    if (__builtin_popcountll(o[0][0] | o[1][0]) + __builtin_popcountll(o[0][1] | o[1][1]) > 3)
+        return false;
     int minors = 0;
     for (char piece : p.cells) {
         if (piece < 'A' || kind(piece) == 'K') continue;

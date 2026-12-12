@@ -30,6 +30,21 @@ for (const m of legalMoves(root)) {
 }
 assert.equal(JSON.stringify(root), beforeSearch);
 
+// The search updates its occupancy masks incrementally. Compare the next
+// legal moves directly in WASM with a fresh load after every kind of change.
+for (const game of [
+  new AnalysisLine(), fixture({ c1:"R", h1:"R" }), fixture({ c9:"P", d10:"r" }),
+  fixture({ e2:"W", f5:"r" }), fixture({ b8:"P", a9:"n" }),
+  fixture({ e9:"w", f6:"B", h10:"r" }, "Black")
+]) {
+  for (const m of game.legal) {
+    const child = core.apply(game.current, m);
+    const count = core.api.legal();
+    const incremental = Array.from(new Uint32Array(core.api.memory.buffer, core.api.output(), count));
+    assert.deepEqual(incremental, core.moves(child).map(core.encode));
+  }
+}
+
 // Starting play, short algebraic notation, history navigation, and branching.
 let game = new AnalysisLine();
 assert.equal(game.record(34, 44), false); // Black cannot move on White's turn

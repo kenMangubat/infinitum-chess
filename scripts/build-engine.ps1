@@ -11,7 +11,7 @@ try {
         if ($LASTEXITCODE) { throw "Compilation failed: $unit" }
         $objects += $object
     }
-    $exports = "input","setupBoard","readPosition","inCheck","adjudicate","rookMove","output","legal","advance","beginSearch","remember","iteration","variation","nodes"
+    $exports = "input","setupBoard","readPosition","inCheck","adjudicate","rookMove","output","legal","advance","beginSearch","remember","iteration","windowSearch","variation","nodes"
     $options = $exports | ForEach-Object { "--export=$_" }
     & $Zig wasm-ld --no-entry --strip-all --export-memory -z stack-size=262144 @options @objects -o "$build/infinitum.wasm"
     if ($LASTEXITCODE) { throw "WebAssembly link failed" }
