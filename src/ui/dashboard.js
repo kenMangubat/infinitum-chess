@@ -4,10 +4,8 @@ const setup = document.querySelector("#setup");
 let line = new AnalysisLine();
 let human = null;
 const engine = new TestingEngine();
-const profile = document.querySelector("#profile");
 const choice = document.querySelector("#choice");
 const turn = document.querySelector("#turn");
-const selectRules = document.querySelector("#rules-select");
 const suggest = document.querySelector("#suggest");
 const agreement = document.querySelector("#agreement");
 
@@ -42,6 +40,10 @@ function renderTile(x, y) {
   if (referenceBoard.zones.has(square)) tile.classList.add("zone");
   if (piece !== ".") tile.dataset.piece = piece;
   if (analysis && (index === line.current.from || index === line.current.to)) tile.classList.add("last-move");
+  if (analysis && line.inCheck &&
+      ((line.side === "White" && piece === "K") || (line.side === "Black" && piece === "k"))) {
+    tile.classList.add("in-check");
+  }
   if (editable) {
     tile.dataset.index = index;
     if (line.legal.some(move => move.from === index)) tile.classList.add("movable");
@@ -75,12 +77,11 @@ function showPosition(black) {
   board.setAttribute("aria-label", "Chess Infinitum position, " + (black ? "Black" : "White") + " at bottom");
 }
 function updateSession() {
-  const active = line.rules.experimental;
-  selectRules.textContent = active ? "Experimental v0.1" : "Choose rules";
-  turn.textContent = line.current.result || (!active ? "Reference only" :
-    !line.legal.length ? "No moves" : botTurn() ? "Bot thinking…" : line.side + " to move");
+  turn.textContent = line.current.result ||
+    (!line.legal.length ? "No moves" : botTurn() ? "Bot thinking…" :
+      line.side + " to move" + (line.inCheck ? " · Check" : ""));
   suggest.hidden = !interactive();
-  agreement.hidden = !!human || !line.rules.agreement || !!line.current.result || line.cursor !== line.last;
+  agreement.hidden = !!human || !!line.current.result || line.node.children.length > 0;
 }
 
 function compute(play) {
@@ -214,9 +215,12 @@ function selectSquare(index) {
   for (const tile of board.querySelectorAll("[data-index]")) {
     const square = Number(tile.dataset.index);
     tile.setAttribute("aria-pressed", square === index);
-    tile.classList.remove("target", "capture", "suggested");
-    const candidate = line.choices(index, square)[0];
-    if (candidate) tile.classList.add(candidate.capture ? "capture" : "target");
+    tile.classList.remove("target", "capture", "projected", "suggested");
+    const options = line.choices(index, square);
+    if (options.length) {
+      tile.classList.add(options.some(m => m.capture) ? "capture" : "target");
+      if (options.every(m => m.virtual)) tile.classList.add("projected");
+    }
   }
 }
 
@@ -437,64 +441,19 @@ document.querySelector("#apply").onclick = () => {
   openPreview(false);
 };
 
-// UNVERIFIED: Only an explicit v0.1 start enables provisional play.
-const flags = document.querySelector("#flags");
-for (const [key, [label]] of Object.entries(ruleOptions)) {
-  const input = document.createElement("input");
-  input.type = "checkbox";
-  input.name = key;
-  const row = document.createElement("label");
-  row.append(input, label);
-  flags.append(row);
-}
-
-const safety = flags.querySelector('[name="kingSafety"]');
-const safeCastle = flags.querySelector('[name="safeCastle"]');
-safety.onchange = () => {
-  safeCastle.disabled = safety.checked;
-  if (safety.checked) safeCastle.checked = true;
-};
-
-let testingBot = false;
-function openProfile(withBot) {
+document.querySelector("#bot-start").onclick = () => {
   engine.cancel();
-  testingBot = withBot;
-  const preset = line.rules.experimental ? line.rules : createRules(true);
-  for (const input of flags.querySelectorAll("input")) input.checked = preset[input.name];
-  safety.onchange();
-  document.querySelector("#options").open = false;
-  document.querySelector("#reference").hidden = withBot;
-  document.querySelector("#experiment").textContent = withBot ? "Start bot game" : "Start v0.1";
-  profile.showModal();
-}
-
-function startSession(experimental) {
-  const options = {};
-  for (const input of flags.querySelectorAll("input")) options[input.name] = input.checked;
-  line = new AnalysisLine(createRules(experimental, options));
+  setup.close();
+  line = new AnalysisLine();
   moves.replaceChildren();
-  profile.close();
-  if (testingBot) {
-    setup.close();
-    flipped = setup.querySelector(":checked").value === "black";
-    openPreview(true, flipped ? "Black" : "White");
-  } else {
-    refreshLine();
-  }
-}
-
-document.querySelector("#bot-start").onclick = () => openProfile(true);
-selectRules.onclick = () => openProfile(!!human);
-document.querySelector("#reference").onclick = () => startSession(false);
-document.querySelector("#experiment").onclick = () => startSession(true);
+  flipped = setup.querySelector(":checked").value === "black";
+  openPreview(true, flipped ? "Black" : "White");
+};
 preview.onclose = () => {
   closeMoveMenu();
   engine.cancel();
-  line = new AnalysisLine(line.rules);
+  line = new AnalysisLine();
   moves.replaceChildren();
   selected = null;
   human = null;
-};
-profile.onclose = () => {
-  if (preview.open && botTurn() && !engine.worker) compute(true);
 };

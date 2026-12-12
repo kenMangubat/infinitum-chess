@@ -47,27 +47,14 @@
   </main>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row"><h2 id="setup-title">Play vs Computer</h2></div>
-    <p>Choose a side to preview the board or test experimental rules against a basic bot.</p>
+    <p>Choose a side to play against the computer or preview the starting position.</p>
     <fieldset><legend>Play as</legend>
       <label><input type="radio" name="side" value="white" checked> White</label>
       <label><input type="radio" name="side" value="black"> Black</label>
     </fieldset>
     <div class="actions">
       <button id="apply">Preview position</button>
-      <button class="primary" id="bot-start">Play experimental</button>
-    </div>
-  </dialog>
-  <dialog id="profile" aria-labelledby="profile-title">
-    <div class="row"><h2 id="profile-title">Development rules v0.1</h2></div>
-    <p>Experimental rules for arbiter review. The starting position and special moves are provisional. A new session clears the current move list.</p>
-    <details id="options">
-      <summary>Customize rules</summary>
-      <div id="flags"></div>
-      <p>Insufficient material is not adjudicated.</p>
-    </details>
-    <div class="actions">
-      <button id="reference">Reference only</button>
-      <button class="primary" id="experiment">Start v0.1</button>
+      <button class="primary" id="bot-start">Play</button>
     </div>
   </dialog>
   <dialog id="choice" aria-labelledby="choice-title">
@@ -81,7 +68,6 @@
         <button class="setup-flip" data-flip aria-label="Flip board" title="Flip board"><svg><use href="#flip"/></svg></button>
       </div>
       <div class="session">
-        <button id="rules-select" aria-label="Choose rules">Choose rules</button>
         <span id="turn" role="status"></span>
       </div>
       <div class="notation">

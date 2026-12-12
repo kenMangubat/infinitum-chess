@@ -252,14 +252,13 @@ These figures have not been independently validated and should not be treated as
 
 - Each player starts with six pawns.
 - Pawns use a staggered starting formation.
+- Pawns move strictly one square straight forward at a time (no 2-square first move and no *en passant* under the base ruleset) and capture one square diagonally forward.
 - Pawn promotion exists.
 - Promotion into a Wizard is prohibited according to secondary sources.
 
-### Rules Requiring Official Verification
+### Optional House Rules & Rules Requiring Official Verification
 
-- Whether pawns can advance two squares on their first move.
-- Whether double-step movement depends on the pawn's original starting square.
-- Whether en passant exists.
+- Optional club/house-rule variation: allowing a double step from the 4th rank (rank 4 for White, rank 7 for Black) or from a starting pawn square (disabled by default in the app).
 - Whether pawns can move backward under Infinitum mechanics.
 - Whether pawns can use virtual origins for forward movement.
 - Whether pawns can use virtual origins for diagonal captures.

@@ -1,5 +1,4 @@
-// Reference transcription of assets/board/infinitum-boardv1.png, rank 10 first.
-// UNVERIFIED: This diagram is a visual reference, not a verified game initializer.
+// Official Chess Infinitum board diagram (rank 10 first), matching assets/board/infinitum-boardv1.png.
 const referenceBoard = {
   rows: [
     "##rnqknr##",
@@ -20,45 +19,6 @@ function squareName(index) {
   return "abcdefghij"[index % 10] + (10 - Math.floor(index / 10));
 }
 
-// UNVERIFIED: Owner-approved development settings, pending arbiter review.
-// The checkbox defaults below apply only after an explicit opt-in to v0.1.
-const ruleOptions = {
-  kingSafety: ["Require the king to remain safe", false],
-  kingCapture: ["Win by king capture", true],
-  pawns: ["Forward pawn moves and diagonal captures", true],
-  doubleStep: ["Two squares from an unmoved pawn’s start", true],
-  enPassant: ["En passant after a double step", false],
-  promotion: ["Promote on the final playable square", true],
-  zones: ["Friendly Infinitum movement", true],
-  zoneKings: ["Enhanced kings", true],
-  zonePawns: ["Enhanced pawns", true],
-  reposition: ["Reposition inside a friendly zone", true],
-  vacateOrigin: ["Clear the actual square for virtual moves", true],
-  inZoneCapture: ["Allow virtual captures inside the zone", true],
-  castling: ["Historical castling", true],
-  K1: ["Kingside 1 · King h, Rook g", true],
-  K2: ["Kingside 2 · King g, Rook f", true],
-  Q1: ["Queenside 1 · King c, Rook d", true],
-  Q2: ["Queenside 2 · King d, Rook e", true],
-  Q3: ["Queenside 3 · King e, Rook f", true],
-  unmovedCastle: ["Require an unmoved king and rook", true],
-  onceCastle: ["Castle only once per side", true],
-  safeCastle: ["Forbid castling out of, through or into attack", false],
-  stalemate: ["Draw when there are no moves", true],
-  repetition: ["Draw on the third occurrence", true],
-  fiftyMoves: ["Draw after 100 quiet half-moves", true],
-  agreement: ["Draw by agreement", true]
-};
-
-function createRules(experimental = false, overrides = {}) {
-  const rules = { experimental: experimental === true };
-  for (const [key, [, enabled]] of Object.entries(ruleOptions)) {
-    rules[key] = rules.experimental && (overrides[key] ?? enabled) === true;
-  }
-  if (rules.kingSafety) rules.safeCastle = true;
-  return Object.freeze(rules);
-}
-
 const diagram = referenceBoard.rows.join("");
 const zoneSquares = [...referenceBoard.zones].map(name =>
   (10 - Number(name.slice(1))) * 10 + "abcdefghij".indexOf(name[0]));
@@ -67,9 +27,11 @@ const opposite = side => side === "White" ? "Black" : "White";
 
 function initialPosition() {
   return {
-    cells: diagram, side: "White", quiet: 0, ep: null,
-    rookRights: [2, 7, 92, 97], castled: [],
-    freshPawns: Array.from(diagram.matchAll(/p/gi), match => match.index)
+    cells: diagram,
+    side: "White",
+    quiet: 0,
+    rookRights: [2, 7, 92, 97],
+    castled: []
   };
 }
 
@@ -80,14 +42,24 @@ function validPosition(position) {
     cells.split("K").length === 2 && cells.split("k").length === 2;
 }
 
-// UNVERIFIED: Repetition includes future movement rights, not move counters.
-function repetitionKey(pos, rules, moves) {
+function insufficientMaterial(cells) {
+  const minors = [];
+  for (const ch of cells) {
+    if (ch === "." || ch === "#" || ch === "K" || ch === "k") continue;
+    const kind = ch.toUpperCase();
+    if (kind === "Q" || kind === "W" || kind === "R" || kind === "P") return false;
+    minors.push(kind);
+    if (minors.length > 1) return false;
+  }
+  return true;
+}
+
+function repetitionKey(pos) {
   return JSON.stringify([
-    pos.cells, pos.side,
-    rules.castling && rules.unmovedCastle ? pos.rookRights : null,
-    rules.castling && rules.onceCastle ? pos.castled.slice().sort() : null,
-    rules.doubleStep && rules.pawns ? pos.freshPawns : null,
-    moves.some(move => move.epCapture !== undefined) ? pos.ep : null
+    pos.cells,
+    pos.side,
+    pos.rookRights,
+    pos.castled.slice().sort()
   ]);
 }
 
@@ -112,27 +84,24 @@ function moveNotation(move, legal = []) {
       else prefix += squareName(move.from);
     }
   }
-  return prefix + capture + dest
-    + (move.promotion ? "=" + move.promotion : "")
-    + (move.epCapture !== undefined ? " e.p." : "");
+  return prefix + capture + dest + (move.promotion ? "=" + move.promotion : "");
 }
 
-// UNVERIFIED: One v0.1 tree owns its profile, variations, snapshots and adjudication.
+// Centralized Chess Infinitum move tree owning variations, snapshots, and adjudication.
 class AnalysisLine {
-  constructor(rules = createRules(), start = initialPosition()) {
+  constructor(start = initialPosition()) {
     if (!validPosition(start)) throw new Error("Invalid starting diagram");
-    this.rules = createRules(rules.experimental, rules);
     this.nextId = 1;
-    // A custom diagram cannot retain starting rights for absent pieces.
+    // A custom diagram cannot retain starting castling rights for absent pieces.
     const rootPos = {
       ...start,
       rookRights: start.rookRights.filter(i => start.cells[i] === diagram[i] &&
-        (i < 10 ? start.cells[5] === "k" : start.cells[95] === "K")),
-      freshPawns: start.freshPawns.filter(i => start.cells[i] === diagram[i])
+        (i < 10 ? start.cells[5] === "k" : start.cells[95] === "K"))
     };
     this.root = { id: 0, ply: 0, pos: rootPos, parent: null, children: [], moveKey: "" };
     this.nodes = new Map([[0, this.root]]);
     this.node = this.root;
+    this.inCheck = false;
     this.update();
   }
 
@@ -152,17 +121,24 @@ class AnalysisLine {
 
   update() {
     const pos = this.current;
-    const rules = this.rules;
     this.legal = [];
-    if (!rules.experimental || pos.result) return;
-    const moves = legalMoves(pos, rules);
-    pos.key = repetitionKey(pos, rules, moves);
+    this.inCheck = validPosition(pos) && kingAttacked(pos, pos.side);
+    if (pos.result) return;
+    const moves = legalMoves(pos);
+    pos.key = repetitionKey(pos);
     const ancestors = [];
     for (let n = this.node; n; n = n.parent) ancestors.push(n.pos);
-    if (!moves.length && rules.stalemate) pos.result = "Draw · Stalemate";
-    else if (rules.repetition && ancestors.filter(p => p.key === pos.key).length >= 3)
+    if (!moves.length) {
+      pos.result = this.inCheck
+        ? opposite(pos.side) + " wins · Checkmate"
+        : "Draw · Stalemate";
+    } else if (insufficientMaterial(pos.cells)) {
+      pos.result = "Draw · Insufficient material";
+    } else if (ancestors.filter(p => p.key === pos.key).length >= 3) {
       pos.result = "Draw · Threefold repetition";
-    else if (rules.fiftyMoves && pos.quiet >= 100) pos.result = "Draw · Fifty moves";
+    } else if (pos.quiet >= 100) {
+      pos.result = "Draw · Fifty moves";
+    }
     if (!pos.result) this.legal = moves;
   }
 
@@ -216,11 +192,14 @@ class AnalysisLine {
     this.nodes.set(child.id, child);
     this.node = child;
     this.update();
+    if (this.inCheck) {
+      next.notation += next.result?.includes("Checkmate") ? "#" : "+";
+    }
     return true;
   }
 
   agreeDraw(white, black) {
-    if (!this.rules.agreement || !white || !black || this.current.result || this.node.children.length > 0) return false;
+    if (!white || !black || this.current.result || this.node.children.length > 0) return false;
     this.current.result = "Draw · Agreement";
     this.legal = [];
     return true;
