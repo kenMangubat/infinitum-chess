@@ -7,7 +7,8 @@ foreach ($match in [regex]::Matches($html, '(?:href|src)="([^"]+)"')) {
     $target = $match.Groups[1].Value
     if ($target.StartsWith("#")) {
         if (!$html.Contains('id="' + $target.Substring(1) + '"')) { throw "Missing icon $target" }
-    } elseif (!(Test-Path -LiteralPath (Join-Path $root $target))) { throw "Missing file $target" }
+    }
+    elseif (!(Test-Path -LiteralPath (Join-Path $root $target))) { throw "Missing file $target" }
 }
 foreach ($match in [regex]::Matches($css, 'url\(([^)]+)\)')) {
     $file = Join-Path $styles $match.Groups[1].Value
@@ -26,13 +27,31 @@ if (!$main.Contains('src="assets/hero-scene.png"')) { throw "Missing dashboard h
 if ($html.Contains('<header') -or !$main.Contains('class="brand" src="assets/infinitumlogo.png"')) {
     throw "Expected the logo directly on the hero without a separate header"
 }
-foreach ($mode in 'setup','analysis') {
+foreach ($mode in 'setup', 'analysis') {
     $target = 'data-open="' + $mode + '"'
     if (!$main.Contains($target) -or [regex]::Matches($html, $target).Count -ne 1) {
         throw "Expected a single $mode control in the dashboard hero"
     }
 }
 Write-Output "Dashboard hero and mode checks passed"
+
+$workspace = [regex]::Match($css, '(?s)#preview\.analysis\[open\]\s*\{([^}]+)\}').Groups[1].Value
+foreach ($rule in 'width: 100%;', 'height: 100dvh;', 'max-width: none;', 'max-height: none;') {
+    if (!$workspace.Contains($rule)) { throw "Missing full-window analysis style $rule" }
+}
+if (!$html.Contains('class="preview-controls"') -or !$html.Contains('data-flip')) {
+    throw "Missing board controls"
+}
+$notation = [regex]::Match($html, '(?s)<div class="notation">.*?</section>').Value
+if (!$notation.Contains('id="moves"') -or $notation -match '<input|move-status|Manual entry') {
+    throw "Expected a move list without entry controls or instructions"
+}
+$steps = [regex]::Matches($html, 'data-step="(\w+)"') | ForEach-Object { $_.Groups[1].Value }
+if (($steps -join ' ') -ne 'first previous next last') { throw "Move navigation mismatch" }
+if ($html -notmatch '(?s)<details class="board-settings">.*?data-flip.*?</details>') {
+    throw "Missing board settings menu"
+}
+Write-Output "Analysis workspace layout checks passed"
 
 $intro = Get-Content -Raw (Join-Path $root "src/ui/intro.js")
 if ($intro -notmatch 'setTimeout\(.*?,\s*(\d+)\)') { throw "Missing intro timeout" }
@@ -46,7 +65,8 @@ Write-Output "Intro timing checks passed"
 
 if ($html -match '(?s)<dialog id="intro" closedby="none"[^>]*>(.*?)</dialog>') {
     if ($Matches[1] -match '<button') { throw "Unexpected loading screen button" }
-} else { throw "Loading screen missing or dismissible" }
+}
+else { throw "Loading screen missing or dismissible" }
 if (!$intro.Contains('intro.oncancel = event => event.preventDefault()')) {
     throw "Escape must not dismiss the loading screen"
 }
@@ -56,8 +76,8 @@ if (!$intro.Contains('window.addEventListener("load"') -or
 }
 Write-Output "Loading screen checks passed"
 
-foreach ($piece in 'P','R','N','B','Q','K') {
-    foreach ($side in 'w','b') {
+foreach ($piece in 'P', 'R', 'N', 'B', 'Q', 'K') {
+    foreach ($side in 'w', 'b') {
         $symbol = if ($side -eq 'w') { $piece } else { $piece.ToLowerInvariant() }
         $name = "$side$piece.svg"
         $mapping = '[data-piece="' + $symbol + '"] { --piece: url(../../../assets/pieces/' + $name + ')'

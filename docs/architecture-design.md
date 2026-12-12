@@ -1,8 +1,8 @@
 ﻿# Chess Infinitum — Architecture & Design Document
 
-**Status:** Draft (pending review and approval)  
+**Status:** Draft (pending review and approval)
 
-The current dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. The hero image (`assets/hero-scene.png`) fills the viewport with the logo in the upper left and the two mode controls near the bottom. Play vs Computer opens side selection and Analysis Board opens the read-only preview directly. The preview uses the diagram in `src/rules/board.js`, transcribed from the reference image. Each piece is centered at 96% of the square size. The twelve standard SVGs are the unmodified Cburnett set by Colin M. L. Burnett, copied from the Python chess project. See [artwork credit and GPL-2.0-or-later license](../assets/pieces/COPYING.txt). The custom Wizard pair in `assets/pieces/infinitum.svg` uses the same 45 × 45 drawing scale, with White above Black. Flipping changes the display order and keeps the pieces upright. Side selection changes the preview orientation only. Computer play, move analysis and saved games remain planned.
+The current dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. The hero image (`assets/hero-scene.png`) fills the viewport with the logo in the upper left and the two mode controls near the bottom. Play vs Computer opens side selection and a compact position preview. Analysis Board uses the full browser viewport, with controls beside the board on wide screens and underneath on narrow screens. Both views use the same board renderer. The setup preview remains read-only. The preview uses the diagram in `src/rules/board.js`, transcribed from the reference image. Each piece is centered at 96% of the square size. The twelve standard SVGs are the unmodified Cburnett set by Colin M. L. Burnett, copied from the Python chess project. See [artwork credit and GPL-2.0-or-later license](../assets/pieces/COPYING.txt). The custom Wizard pair in `assets/pieces/infinitum.svg` uses the same 45 × 45 drawing scale, with White above Black. Flipping changes the display order and keeps the pieces upright. Side selection changes the preview orientation only. Computer play, move analysis and saved games remain planned.
 
 The loading screen waits for the 7.5-second orb animation and the browser load event. If loading takes longer, the logo stays visible. Reduced-motion users see the static logo only while the page loads. The loader has no skip control and makes no external connection test.
 **Primary References:** [AGENTS.md](../AGENTS.md), [rules-reference.md](./rules-reference.md), [infinitum-boardv1.png](../assets/board/infinitum-boardv1.png)
@@ -20,6 +20,7 @@ This project builds a standalone, browser-local web platform dedicated exclusive
 ## 2. Goals, Non-Goals, and Anti-Goals
 
 ### Goals
+
 - **Rule fidelity first:** Faithfully implement the documented 92-square Chess Infinitum board, 15-piece starting setup, Wizard mechanics, and Infinitum areas from `docs/rules-reference.md` and `assets/board/infinitum-boardv1.png`.
 - **Transparent handling of unverified rules:** Isolate every unverified mechanic behind explicit configuration flags (`RulesConfig`), disabled by default and marked `// UNVERIFIED:`, so nothing is silently invented and rules can be locked in as they are officially verified.
 - **Single source of truth:** Centralize all game rules in `src/rules/` so both `src/engine/` and `src/ui/` consume the exact same move generator and state validator.
@@ -29,6 +30,7 @@ This project builds a standalone, browser-local web platform dedicated exclusive
 - **100% local execution:** Runs completely in the browser with no backend server or database required.
 
 ### Non-Goals (Strictly Out of Scope)
+
 - Online multiplayer, matchmaking, or WebSockets
 - User accounts, authentication, or profiles
 - Online rating systems, leaderboards, or tournaments
@@ -36,6 +38,7 @@ This project builds a standalone, browser-local web platform dedicated exclusive
 - Backend services or external databases
 
 ### Anti-Goals (What Would Make This a Failure)
+
 - Applying standard 8×8 FIDE chess assumptions (64 squares, 8 pawns, standard castling, forced FIDE checkmate/draw rules) silently to Chess Infinitum.
 - Duplicating rule or move-generation logic inside the engine or UI.
 - Freezing the browser UI during engine search (running search on the main thread).
@@ -57,11 +60,11 @@ This project builds a standalone, browser-local web platform dedicated exclusive
 
 ## 4. Approaches Considered
 
-| Approach | Summary | Trade-offs | Decision |
-|---|---|---|---|
-| **1. Pure TypeScript + Vite + React + Web Worker Engine** | `src/rules/` in pure TS, imported directly by both `src/ui/` (React) and `src/engine/` (Web Worker). Tested with Vitest. | Zero rule duplication; fastest iteration while unverified rules are still being confirmed; 100% browser-local; clean stateful UI for Analysis Mode. Raw search speed is ~3–5× slower than native WASM, though strong enough for deep tactical analysis and club-to-master bot play. | **Selected** |
-| **2. Rust/WASM Core + TypeScript UI** | Both `rules` and `engine` written in Rust, compiled to WASM for browser execution. | Single source of truth with near-native search speed, but adds Rust/`wasm-pack` toolchain overhead, JS↔WASM boundary plumbing, and slower iteration during active rules verification. | Deferred (possible future engine port once rules are 100% frozen) |
-| **3. C++ Fork of Fairy-Stockfish (WASM)** | Fork Fairy-Stockfish C++ source to add Infinitum virtual origins, Wizard immunity, and 5 castling configs. | Highest theoretical playing strength, but **violates `AGENTS.md` Section 3** (duplicates rules in C++ separately from `src/rules/`), brittle as rules change, and heavy Emscripten maintenance. | Rejected |
+| Approach                                                  | Summary                                                                                                                  | Trade-offs                                                                                                                                                                                                                                                                          | Decision                                                          |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| **1. Pure TypeScript + Vite + React + Web Worker Engine** | `src/rules/` in pure TS, imported directly by both `src/ui/` (React) and `src/engine/` (Web Worker). Tested with Vitest. | Zero rule duplication; fastest iteration while unverified rules are still being confirmed; 100% browser-local; clean stateful UI for Analysis Mode. Raw search speed is ~3–5× slower than native WASM, though strong enough for deep tactical analysis and club-to-master bot play. | **Selected**                                                      |
+| **2. Rust/WASM Core + TypeScript UI**                     | Both `rules` and `engine` written in Rust, compiled to WASM for browser execution.                                       | Single source of truth with near-native search speed, but adds Rust/`wasm-pack` toolchain overhead, JS↔WASM boundary plumbing, and slower iteration during active rules verification.                                                                                               | Deferred (possible future engine port once rules are 100% frozen) |
+| **3. C++ Fork of Fairy-Stockfish (WASM)**                 | Fork Fairy-Stockfish C++ source to add Infinitum virtual origins, Wizard immunity, and 5 castling configs.               | Highest theoretical playing strength, but **violates `AGENTS.md` Section 3** (duplicates rules in C++ separately from `src/rules/`), brittle as rules change, and heavy Emscripten maintenance.                                                                                     | Rejected                                                          |
 
 ---
 
@@ -96,13 +99,14 @@ src/
 └── utils/              # Local storage persistence & shared formatting helpers
 ```
 
-*(Note: Existing empty `css/`, `js/`, and `others/` folders are left untouched until the user approves cleanup.)*
+_(Note: Existing empty `css/`, `js/`, and `others/` folders are left untouched until the user approves cleanup.)_
 
 ---
 
 ## 6. Key Technical Designs
 
 ### 6.1. Board & Rules Model (`src/rules/`)
+
 - **Indexing:** 0–99 array (`rank * 10 + file`, where `file` 0–9 = `a–j` and `rank` 0–9 = `1–10`). A precomputed 100-element `PLAYABLE_MASK` marks the 8 omitted squares (`a1, b1, i1, j1, a10, b10, i10, j10`) as non-playable.
 - **Infinitum Zones:**
   - White: `e2, f2, e3, f3`
@@ -117,33 +121,36 @@ src/
   Every unverified mechanic from `docs/rules-reference.md` Section 14 is exposed as an explicit flag in `RulesConfig` with `// UNVERIFIED:` comments and separate test suites:
   - `infinitumAllowReposition`: allow moving from one friendly Infinitum square to another vacant square in the same zone.
   - `infinitumRequireUnobstructedOrigin`: require a clear path from actual square to virtual origin (if `false`, any vacant square in the 2×2 zone is usable directly).
-  - `infinitumActualSquareVacant`: treat the piece's actual Infinitum square as vacant when ray-casting from a virtual origin (if `false`, the piece's own square blocks rays passing through it). *(Design call — added per §7.6.)*
-  - `infinitumAllowInZoneCapture`: allow using a virtual origin to capture an enemy piece occupying another square inside the same friendly Infinitum area. *(Design call — added per §7.6.)*
+  - `infinitumActualSquareVacant`: treat the piece's actual Infinitum square as vacant when ray-casting from a virtual origin (if `false`, the piece's own square blocks rays passing through it). _(Design call — added per §7.6.)_
+  - `infinitumAllowInZoneCapture`: allow using a virtual origin to capture an enemy piece occupying another square inside the same friendly Infinitum area. _(Design call — added per §7.6.)_
   - `infinitumApplyToPawns`: allow pawns inside friendly Infinitum squares to use virtual origins.
-  - `pawnDoubleStep`: allow pawns on any of the 6 starting pawn squares to advance 2 squares. *(Design call: checks starting-square occupancy rather than tracking per-pawn unmoved history in FEN, marked `// UNVERIFIED:` until official pawn rules are confirmed.)*
+  - `pawnDoubleStep`: allow pawns on any of the 6 starting pawn squares to advance 2 squares. _(Design call: checks starting-square occupancy rather than tracking per-pawn unmoved history in FEN, marked `// UNVERIFIED:` until official pawn rules are confirmed.)_
   - `enPassant`: allow en passant captures (requires `pawnDoubleStep`).
   - `promotionOnLastPlayableSquare`: promote on `a9/b9/i9/j9` (White) and `a2/b2/i2/j2` (Black) in addition to rank 10/1.
   - `castlingEnabled`: enable the 5 historical Pestaño castling configurations (with sub-flags for attack/through-check restrictions).
   - `enforceCheckLegality`: forbid moving into or ignoring check (turns win condition into checkmate instead of physical King capture).
-  - `drawByStalemate`: when `enforceCheckLegality` is `true`, treat no-legal-moves-not-in-check as a draw. *(Design call — explicit flag.)*
-  - `drawByInsufficientMaterial`: declare a draw when neither side has sufficient capturing/mating material. *(Design call — explicit flag.)*
+  - `drawByStalemate`: when `enforceCheckLegality` is `true`, treat no-legal-moves-not-in-check as a draw. _(Design call — explicit flag.)_
+  - `drawByInsufficientMaterial`: declare a draw when neither side has sufficient capturing/mating material. _(Design call — explicit flag.)_
   - `drawByRepetition` / `drawByMoveRule`: configurable repetition (3-fold) and quiet-move (50-move) draw thresholds.
 
-  *(Design call on Rules Profile switching: `RulesConfig` is locked during an active Play-vs-Computer match—changing rules starts a new game. In Analysis Mode, changing `RulesConfig` prompts to reset the move tree from the current or starting position and clears the engine transposition table so no illegal history remains.)*
+  _(Design call on Rules Profile switching: `RulesConfig` is locked during an active Play-vs-Computer match—changing rules starts a new game. In Analysis Mode, changing `RulesConfig` prompts to reset the move tree from the current or starting position and clears the engine transposition table so no illegal history remains.)_
 
 ### 6.2. Notation & Move Disambiguation (`src/rules/notation.ts`)
+
 - **Infinitum-FEN:** 10 ranks separated by `/`, using `KQRBNWP` / `kqrbnwp`, digits `1–10` for empty playable squares, and `#` for non-playable squares (e.g., rank 10 starts `##rnqknr##`), followed by active color, castling/flags, en passant target, halfmove clock, and fullmove number.
-- **Castling Disambiguation *(Design call)*:** Because Kingside 2 (`f1→g1`) and Queenside 3 (`f1→e1`) share the same King `(from, to)` squares as normal 1-square King moves, `Move` carries an explicit `castlingType?: 'K1' | 'K2' | 'Q1' | 'Q2' | 'Q3'`. In algebraic notation, the 5 castling moves serialize unambiguously as `O-O-1`, `O-O-2`, `O-O-O-1`, `O-O-O-2`, `O-O-O-3`. In the board UI, clicking/dragging the King onto `g1`/`e1` (or `g10`/`e10`) when both a normal King move and castling are legal opens a lightweight 2-option inline picker ("King move" vs. "Castle").
+- **Castling Disambiguation _(Design call)_:** Because Kingside 2 (`f1→g1`) and Queenside 3 (`f1→e1`) share the same King `(from, to)` squares as normal 1-square King moves, `Move` carries an explicit `castlingType?: 'K1' | 'K2' | 'Q1' | 'Q2' | 'Q3'`. In algebraic notation, the 5 castling moves serialize unambiguously as `O-O-1`, `O-O-2`, `O-O-O-1`, `O-O-O-2`, `O-O-O-3`. In the board UI, clicking/dragging the King onto `g1`/`e1` (or `g10`/`e10`) when both a normal King move and castling are legal opens a lightweight 2-option inline picker ("King move" vs. "Castle").
 - **Game Import/Export:** Structured JSON (lossless, preserves variations, annotations, and `RulesConfig` used) plus readable algebraic move-list export/import.
 
 ### 6.3. Engine (`src/engine/`)
+
 - **Zero rule duplication:** Imports `generateMoves`, `applyMove`, `undoMove`, and `getGameStatus` directly from `src/rules/`.
-- **Search:** Iterative deepening Negamax with Alpha-Beta pruning, Quiescence Search (captures & promotions), Zobrist Transposition Table, Killer/History/MVV-LVA move ordering, and Multi-PV support (top 1–3 lines). *(Design call: even when `drawByRepetition` is `false` in `RulesConfig`, the engine's internal search scores repeated positions as 0 to prevent infinite shuffle loops, while `getGameStatus()` strictly obeys `RulesConfig`.)*
+- **Search:** Iterative deepening Negamax with Alpha-Beta pruning, Quiescence Search (captures & promotions), Zobrist Transposition Table, Killer/History/MVV-LVA move ordering, and Multi-PV support (top 1–3 lines). _(Design call: even when `drawByRepetition` is `false` in `RulesConfig`, the engine's internal search scores repeated positions as 0 to prevent infinite shuffle loops, while `getGameStatus()` strictly obeys `RulesConfig`.)_
 - **Evaluation:** Material weights (with Wizard valued slightly above Queen due to King-capture immunity), 92-square piece-square tables, and explicit positional bonuses for controlling/occupying friendly Infinitum squares and blocking opponent Infinitum squares.
 - **Cancellation & Responsiveness:** Every search request carries a monotonic `searchId`. When the user makes a move or changes position, `client.ts` posts a `stop` message and discards any late responses from superseded `searchId`s.
 - **Bot Difficulty:** 5–6 curated levels (Beginner → Master) scaling search depth, time budget, and controlled top-N move selection variance at lower levels.
 
 ### 6.4. User Interface (`src/ui/`)
+
 - **Aesthetic:** Minimalist dark/light theme inspired by Chess.com and Lichess—flat crisp colors, high-contrast coordinates (`a–j`, `1–10`), distinct gold/crimson styling for the two 2×2 Infinitum areas (customizable), and clean SVG pieces including a custom-designed Wizard SVG matching the proportions of the standard set.
 - **Board Interaction:** Click-to-move and drag-and-drop, legal destination dots/rings, last-move highlight, right-click square highlights/arrows, and engine best-move arrows.
 - **Analysis Mode:** Vertical evaluation bar, real-time Multi-PV panel with depth/NPS/nodes, interactive move tree with branching variations, Board Editor (place/remove pieces, set side to move, validate position), Game Review (step-by-step accuracy & move classifications), and Import/Export.
@@ -167,6 +174,7 @@ src/
 ## 8. Dependencies & Root Files Requiring Approval
 
 Per `AGENTS.md` Sections 5 & 7, the following root files and minimal dependencies will be added only upon your approval:
+
 - **Root config files:** `index.html`, `package.json`, `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `.gitignore`
 - **Runtime dependencies:** `react`, `react-dom`
 - **Dev dependencies:** `typescript`, `vite`, `@vitejs/plugin-react`, `vitest`, `@types/react`, `@types/react-dom`

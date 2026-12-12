@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -6,6 +6,8 @@
   <title>Dashboard | Chess Infinitum</title>
   <link rel="stylesheet" href="src/ui/styles/dashboard.css">
   <script defer src="src/rules/board.js"></script>
+  <script defer src="src/rules/movement.js"></script>
+  <script defer src="src/engine/testing.js"></script>
   <script defer src="src/ui/dashboard.js"></script>
 </head>
 <body id="dashboard">
@@ -20,6 +22,16 @@
     <symbol id="flip" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24">
+      <path d="M10 2h4l.6 2.6 2 .9 2.4-1.2 2.8 3.6-1.9 2.1v4l1.9 2.1-2.8 3.6-2.4-1.2-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.7l-2.8-3.6L4.1 14v-4L2.2 7.9 5 4.3l2.4 1.2 2-.9Z"/>
+      <circle cx="12" cy="12" r="3.4"/>
+    </symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="promote" viewBox="0 0 24 24"><path d="m12 7 7 9H5Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" stroke-width="2.4"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6m4-6v6"/></symbol>
+    <symbol id="first" viewBox="0 0 24 24"><path d="M5 5v14M19 5l-8 7 8 7"/></symbol>
   </svg>
   <main aria-label="Dashboard">
     <img class="hero" src="assets/hero-scene.png" width="1774" height="887" alt="">
@@ -35,19 +47,72 @@
   </main>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row"><h2 id="setup-title">Play vs Computer</h2></div>
-    <p>Preview your starting side. Computer play isn’t available yet.</p>
+    <p>Choose a side to preview the board or test experimental rules against a basic bot.</p>
     <fieldset><legend>Play as</legend>
       <label><input type="radio" name="side" value="white" checked> White</label>
       <label><input type="radio" name="side" value="black"> Black</label>
     </fieldset>
-    <button class="primary" id="apply">Preview position</button>
+    <div class="actions">
+      <button id="apply">Preview position</button>
+      <button class="primary" id="bot-start">Play experimental</button>
+    </div>
+  </dialog>
+  <dialog id="profile" aria-labelledby="profile-title">
+    <div class="row"><h2 id="profile-title">Development rules v0.1</h2></div>
+    <p>Experimental rules for arbiter review. The starting position and special moves are provisional. A new session clears the current move list.</p>
+    <details id="options">
+      <summary>Customize rules</summary>
+      <div id="flags"></div>
+      <p>Insufficient material is not adjudicated.</p>
+    </details>
+    <div class="actions">
+      <button id="reference">Reference only</button>
+      <button class="primary" id="experiment">Start v0.1</button>
+    </div>
+  </dialog>
+  <dialog id="choice" aria-labelledby="choice-title">
+    <div class="row"><h2 id="choice-title">Choose move</h2></div>
+    <div id="choices"></div>
   </dialog>
   <dialog id="preview" aria-labelledby="preview-title">
-    <div class="row"><h2 id="preview-title">Starting position</h2>
-      <button data-flip aria-label="Flip board" title="Flip board"><svg><use href="#flip"/></svg></button>
+    <section class="preview-controls">
+      <div class="row">
+        <h2 id="preview-title">Starting position</h2>
+        <button class="setup-flip" data-flip aria-label="Flip board" title="Flip board"><svg><use href="#flip"/></svg></button>
+      </div>
+      <div class="session">
+        <button id="rules-select" aria-label="Choose rules">Choose rules</button>
+        <span id="turn" role="status"></span>
+      </div>
+      <div class="notation">
+        <div class="columns"><span>#</span><span>White</span><span>Black</span></div>
+        <div id="moves" aria-label="Move list"></div>
+        <div class="navigation" role="group" aria-label="Move navigation">
+          <button data-step="first" title="First move (Home)" aria-label="First move"><svg><use href="#first"/></svg></button>
+          <button data-step="previous" title="Previous move (Left)" aria-label="Previous move"><svg><use href="#back"/></svg></button>
+          <button data-step="next" title="Next move (Right)" aria-label="Next move"><svg><use href="#back"/></svg></button>
+          <button data-step="last" title="Last move (End)" aria-label="Last move"><svg><use href="#first"/></svg></button>
+        </div>
+      </div>
+    </section>
+    <div id="move-menu" class="move-menu" role="menu" hidden>
+      <div id="move-menu-title" class="move-menu-title"></div>
+      <button type="button" role="menuitem" data-action="promote"><svg><use href="#promote"/></svg>Promote variation</button>
+      <button type="button" role="menuitem" data-action="main"><svg><use href="#check"/></svg>Make main line</button>
+      <button type="button" role="menuitem" data-action="copy"><svg><use href="#copy"/></svg>Copy variation PGN</button>
+      <button type="button" role="menuitem" data-action="delete"><svg><use href="#trash"/></svg>Delete from here</button>
     </div>
-    <p>Read-only preview. Move analysis isn’t available yet.</p>
-    <div class="board" role="img"></div>
+    <div class="board-frame">
+      <div class="board" role="img"></div>
+      <details class="board-settings">
+        <summary title="Board settings" aria-label="Board settings"><svg><use href="#gear"/></svg></summary>
+        <div class="board-menu">
+          <button data-flip><svg><use href="#flip"/></svg>Flip board</button>
+          <button id="suggest">Suggest move</button>
+          <button id="agreement">Record agreed draw</button>
+        </div>
+      </details>
+    </div>
   </dialog>
 </body>
 </html>
