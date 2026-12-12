@@ -15,6 +15,21 @@ assert.equal([...diagram].filter(p => /[a-z]/i.test(p)).length, 30);
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("#", ".") }));
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("k", ".") }));
 
+// Legal tree counts recorded from the original JS implementation before the C++ port.
+function perft(position, depth) {
+  const moves = legalMoves(position);
+  if (depth === 1) return moves.length;
+  return moves.reduce((sum, move) => sum + perft(applyMove(position, move), depth - 1), 0);
+}
+assert.deepEqual([1, 2, 3].map(depth => perft(initialPosition(), depth)), [35, 1190, 48468]);
+const root = initialPosition();
+const beforeSearch = JSON.stringify(root);
+for (const m of legalMoves(root)) {
+  assert.equal(core.encode(m) & 255, m.from);
+  assert.equal(applyMove(root, m).side, "Black");
+}
+assert.equal(JSON.stringify(root), beforeSearch);
+
 // Starting play, short algebraic notation, history navigation, and branching.
 let game = new AnalysisLine();
 assert.equal(game.record(34, 44), false); // Black cannot move on White's turn

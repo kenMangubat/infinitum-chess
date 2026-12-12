@@ -302,9 +302,9 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
   stroke: none;
   fill: none;
 }
-.board button { padding: 0; border-radius: 0; aspect-ratio: 1 }
+.board button { padding: 0; border-radius: 0; aspect-ratio: 1; -webkit-tap-highlight-color: transparent }
 .board .last-move { box-shadow: inset 0 0 0 3px #f5c050 }
-.board button:is(:hover, :focus-visible, [aria-pressed=true]) { outline: 3px solid #ffcc48; outline-offset: -3px }
+.board button:is(:focus-visible, [aria-pressed=true]) { outline: 3px solid #ffcc48; outline-offset: -3px }
 .board-settings { position: absolute; top: 0; right: 0; z-index: 5 }
 .board-settings summary {
   display: grid;
@@ -391,6 +391,80 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   gap: clamp(14px, 2.5vw, 44px);
 }
 .analysis .board-frame { grid-area: 1 / 1; width: 100%; margin: auto }
+
+/* Reserve a rail outside the board so coordinates and arrow geometry stay aligned. */
+#preview.evaluating[open] { padding-left: 32px }
+#evaluation {
+  position: absolute;
+  inset: 0 auto 24px -23px;
+  width: 16px;
+  background: #383e49;
+  border-radius: 5px;
+  overflow: hidden;
+}
+#evaluation span {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--white, 50%);
+  background: #f1f3f8;
+  transition: height .28s ease;
+}
+#evaluation.flipped span { top: 0; bottom: auto }
+#evaluation::after {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px solid #828b9b;
+}
+#analysis-engine { border-top: 1px solid var(--line); padding: 8px 12px; background: #151a22 }
+.engine-header { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums }
+#engine-toggle { padding: 4px 0; font-size: 13px; gap: 6px }
+#engine-toggle span {
+  display: flex;
+  width: 30px;
+  border-radius: 12px;
+  background: #495264;
+  padding: 3px;
+}
+#engine-toggle span::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  background: #fff;
+  border-radius: 50%;
+}
+#engine-toggle[aria-checked=true] { color: var(--ink) }
+#engine-toggle[aria-checked=true] span { background: #53dfb2; justify-content: flex-end }
+#engine-toggle[aria-checked=true] span::before { background: #102720 }
+#engine-score { font-size: 14px; white-space: nowrap }
+#engine-depth { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap }
+.thinking #engine-depth { color: #53dfb2 }
+#engine-nodes { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap }
+#engine-nodes:empty { display: none }
+#engine-line { max-height: 112px; overflow: auto; scrollbar-width: thin; white-space: pre; color: #d4deed; font-size: 14px }
+#engine-line:not(:empty) { padding-top: 4px }
+#engine-line:empty { display: none }
+#engine-settings { padding: 5px; margin-right: -5px }
+#engine-settings svg { width: 17px; height: 17px }
+#engine-settings[aria-expanded=true] { color: #53dfb2; background: #263939 }
+#engine-options:not([hidden]) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 12px 9px;
+  padding: 14px 0;
+  margin: 6px 0;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+#engine-options input { width: 100%; min-width: 0; margin: 0; accent-color: #53dfb2; cursor: pointer }
+#engine-options output { color: var(--muted); text-align: right; font-variant-numeric: tabular-nums }
+#analysis-engine { min-width: 0 }
+#preview.analysis:not(.bot-game) .preview-controls { overflow-y: auto }
+.evaluating .notation { min-height: 140px }
+@media (prefers-reduced-motion: reduce) {
+  #evaluation span { transition: none }
+}
 .analysis .board { font-size: clamp(12px, 1.5dvh, 16px) }
 .analysis .preview-controls {
   grid-area: 1 / 2;
@@ -548,6 +622,9 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   }
   .clock-time { font-size: 21px }
   .clock { gap: 6px; left: 16px }
+  #preview.evaluating[open] { grid-template-rows: auto minmax(284px, 1fr) }
+  .evaluating .board-frame { width: min(100%, max(216px, 100dvh - 320px)) }
+  .evaluating .preview-controls { margin-left: -24px }
   .analysis .preview-controls { grid-area: 2 / 1; height: 100% }
   .analysis .row { padding: 2px 6px 2px 12px }
   .analysis h2 { font-size: 16px }

@@ -42,18 +42,6 @@ function validPosition(position) {
     cells.split("K").length === 2 && cells.split("k").length === 2;
 }
 
-function insufficientMaterial(cells) {
-  const minors = [];
-  for (const ch of cells) {
-    if (ch === "." || ch === "#" || ch === "K" || ch === "k") continue;
-    const kind = ch.toUpperCase();
-    if (kind === "Q" || kind === "W" || kind === "R" || kind === "P") return false;
-    minors.push(kind);
-    if (minors.length > 1) return false;
-  }
-  return true;
-}
-
 function repetitionKey(pos) {
   return JSON.stringify([
     pos.cells,
@@ -128,18 +116,10 @@ class AnalysisLine {
     pos.key = repetitionKey(pos);
     const ancestors = [];
     for (let n = this.node; n; n = n.parent) ancestors.push(n.pos);
-    if (!moves.length) {
-      pos.result = this.inCheck
-        ? opposite(pos.side) + " wins · Checkmate"
-        : "Draw · Stalemate";
-    } else if (insufficientMaterial(pos.cells)) {
-      pos.result = "Draw · Insufficient material";
-    } else if (ancestors.filter(p => p.key === pos.key).length >= 3) {
-      pos.result = "Draw · Threefold repetition";
-    } else if (pos.quiet >= 100) {
-      pos.result = "Draw · Fifty moves";
-    }
-    if (!pos.result) this.legal = moves;
+    const occurrences = ancestors.filter(p => p.key === pos.key).length;
+    const result = positionResult(pos, moves.length > 0, this.inCheck, occurrences);
+    if (result) pos.result = result;
+    else this.legal = moves;
   }
 
   go(index) {

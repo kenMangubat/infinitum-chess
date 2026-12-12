@@ -4,19 +4,21 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const files = ["rules/board.js", "rules/movement.js", "engine/testing.js"];
+const { resolveObjectURL } = require("node:buffer");
+const { Worker } = require("node:worker_threads");
+const files = ["rules/board.js", "rules/movement.js", "engine/testing.js", "engine/analysis.js"];
 const workers = [];
 class TestWorker {
-  constructor() { workers.push(this); }
+  constructor(url) { this.script = resolveObjectURL(url); workers.push(this); }
   postMessage(request) { this.request = request; }
   terminate() { this.stopped = true; }
   send(index) { this.onmessage({ data: index }); }
 }
 
-const source = files.map(file => fs.readFileSync(path.join(__dirname, "../../src", file), "utf8")).join("\n");
-const { AnalysisLine, TestingEngine, rankOptions, initialPosition, legalMoves } =
-  vm.runInNewContext(source + "\n({ AnalysisLine, TestingEngine, rankOptions, initialPosition, legalMoves })",
-    { Worker: TestWorker, Blob, URL });
+const source = fs.readFileSync(path.join(__dirname, "../../dist/infinitum.js"), "utf8") + "\n" + files.map(file => fs.readFileSync(path.join(__dirname, "../../src", file), "utf8")).join("\n");
+const { AnalysisLine, TestingEngine, rankOptions, initialPosition, legalMoves, AnalysisEngine, core } =
+  vm.runInNewContext(source + "\n({ AnalysisLine, TestingEngine, rankOptions, initialPosition, legalMoves, AnalysisEngine, core })",
+    { Worker: TestWorker, Blob, URL, atob, setTimeout, clearTimeout });
 
 const engine = new TestingEngine();
 const line = new AnalysisLine();
@@ -77,3 +79,148 @@ for (let n = 0; n < 80 && line.legal.length; n++) {
   assert.equal(line.current, after);
 }
 console.log("Bot selection, centralized rules, worker cancellation, checkmate, and replay checks passed");
+
+// Run the exact Blob worker script in an isolated thread with browser-style messaging.
+async function runWorker(job, limit) {
+  const script = await job.script.text();
+  const thread = new Worker(`
+    const { parentPort } = require("node:worker_threads");
+    const postMessage = data => parentPort.postMessage(data);
+    let onmessage;
+    ${script}
+    parentPort.once("message", data => onmessage({ data }));
+  `, { eval: true });
+  const messages = [];
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error("Search did not terminate")), 20000);
+      thread.on("message", data => messages.push(data));
+      thread.on("error", reject);
+      thread.on("exit", code => {
+        clearTimeout(timer);
+        if (code) reject(new Error("Worker exit " + code));
+        else resolve();
+      });
+      thread.postMessage({ ...job.request, limit });
+    });
+  } finally {
+    await thread.terminate();
+  }
+  return messages;
+}
+
+async function testAnalysis() {
+  const search = new AnalysisEngine();
+  const opening = new AnalysisLine();
+  const reports = [], progress = [];
+  const report = data => reports.push(data);
+  search.request(opening, report);
+  const stale = workers.at(-1);
+  search.request(opening, report, nodes => progress.push(nodes));
+  assert.ok(stale.stopped);
+  const job = workers.at(-1);
+  const snapshot = JSON.stringify(opening.current);
+  const messages = await runWorker(job, 7);
+  for (const data of messages) {
+    stale.send(data);
+    job.send(data);
+  }
+  assert.deepEqual(reports.map(r => r.depth), [1, 2, 3, 4, 5, 6, 7]);
+  assert.ok(progress.length && progress[0] > 0);
+  for (const r of reports) {
+    assert.ok(opening.legal.includes(r.move));
+    assert.ok(r.continuation.length > 0 && r.continuation.length <= r.depth);
+    assert.ok(Number.isFinite(r.score));
+  }
+  assert.equal(JSON.stringify(opening.current), snapshot);
+  const replay = await runWorker(job, 3);
+  assert.deepEqual(replay, messages.slice(0, 3));
+  opening.record(64, 54);
+  job.send(messages[0]);
+  assert.ok(job.stopped);
+  assert.equal(reports.length, 7);
+  search.request(opening, report);
+  search.cancel();
+  workers.at(-1).send(messages[0]);
+  assert.equal(reports.length, 7);
+  search.request(mated, report);
+  assert.equal(search.pool.length, 0);
+
+  for (const position of [new AnalysisLine(), opening]) {
+    const ranked = [];
+    search.request(position, data => ranked.push(data), undefined, { threads: 3, lines: 5 });
+    const group = search.pool.slice();
+    assert.equal(group.length, 3);
+    const roots = group.flatMap(worker => worker.request.roots);
+    assert.equal(new Set(roots).size, position.legal.length);
+    const results = await Promise.all(group.map(worker => runWorker(worker, 2)));
+    group.forEach((worker, i) => results[i].forEach(message => worker.send(message)));
+    assert.equal(ranked.length, 2);
+    const rows = ranked[1].variations;
+    assert.equal(new Set(rows.map(row => row.best)).size, 5);
+    assert.ok(rows.every(row => position.legal.includes(row.move)));
+    const direction = position.side === "White" ? 1 : -1;
+    assert.ok(rows.every((row, i) => !i || direction * (rows[i - 1].score - row.score) >= 0));
+    search.cancel();
+    assert.ok(group.every(worker => worker.stopped));
+  }
+  const timed = [];
+  search.request(new AnalysisLine(), r => timed.push(r), undefined, { seconds: 0.03, lines: 0 });
+  const limited = search.pool[0];
+  limited.send(messages[0]);
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(limited.stopped && timed.at(-1).timedOut);
+  assert.equal(timed.at(-1).depth, 1);
+  limited.send(messages[1]);
+  assert.equal(timed.length, 2);
+  console.log("Multi-line ranking, parallel workers and time limit passed");
+
+  // Wizard can force mate in one. Mirror the diagram to check score sign.
+  for (const side of ["White", "Black"]) {
+    const board = start.cells.replace(/[a-z]/gi, ".").split("");
+    board[95] = "K"; board[2] = "k"; board[23] = "W";
+    const cells = side === "White" ? board.join("") :
+      board.reverse().map(p => p === "K" ? "k" : p === "k" ? "K" : p === "W" ? "w" : p).join("");
+    const puzzle = new AnalysisLine({ ...start, cells, side });
+    search.request(puzzle, report);
+    const solved = await runWorker(workers.at(-1), 17);
+    assert.equal(solved.length, 17);
+    assert.ok(solved.every(r => r.score === (side === "White" ? 29999 : -29999)));
+    const data = solved.at(-1);
+    assert.match(data.continuation[0], /#$/);
+    const move = puzzle.legal.find(m => core.encode(m) === data.best);
+    assert.ok(move && puzzle.record(move.from, move.to));
+    assert.match(puzzle.current.result, /Checkmate/);
+  }
+
+  // The losing side can use its own branch history to force a draw.
+  const end = start.cells.replace(/[a-z]/gi, ".").split("");
+  end[95] = "K"; end[5] = "k"; end[50] = "R";
+  const repetition = new AnalysisLine({ ...start, cells: end.join("") });
+  for (const [from, to] of [[95,96], [5,6], [96,95], [6,5], [95,96], [5,6], [96,95]]) {
+    assert.ok(repetition.record(from, to));
+  }
+  search.request(repetition, report);
+  const draw = (await runWorker(workers.at(-1), 3)).at(-1);
+  assert.equal(draw.score, 0);
+  assert.deepEqual(draw.continuation, ["Kf10"]);
+  assert.ok(repetition.record(6, 5));
+  assert.match(repetition.current.result, /Threefold/);
+
+  // Every legal move reaches the quiet-move draw threshold in this fixture.
+  const almostDrawn = new AnalysisLine({ ...start, cells: end.join(""), quiet: 99 });
+  search.request(almostDrawn, report);
+  const final = workers.at(-1);
+  assert.equal(final.request.limit, 17);
+  const full = await runWorker(final, final.request.limit);
+  assert.equal(full.length, 17);
+  for (const data of full) {
+    assert.equal(data.score, 0);
+    final.send(data);
+  }
+  assert.ok(final.stopped);
+  assert.equal(reports.at(-1).depth, 17);
+  assert.ok(almostDrawn.legal.includes(reports.at(-1).move));
+  console.log("Analysis worker, progress, mate signs, legal PV, stale results and depth-17 stop passed");
+}
+testAnalysis().catch(error => { console.error(error); process.exitCode = 1; });

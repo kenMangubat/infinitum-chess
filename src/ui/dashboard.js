@@ -6,10 +6,19 @@ let line = new AnalysisLine();
 let human = null;
 let botLevel = 2;
 const engine = new TestingEngine();
+const analyzer = new AnalysisEngine();
+const enginePanel = document.querySelector("#analysis-engine");
+const engineToggle = document.querySelector("#engine-toggle");
+const scoreEl = document.querySelector("#engine-score");
+const depthEl = document.querySelector("#engine-depth");
+const nodeCount = document.querySelector("#engine-nodes");
+const variationEl = document.querySelector("#engine-line");
+const evaluation = document.querySelector("#evaluation");
+let engineLines = [];
+let analyzedPosition = null;
 const choice = document.querySelector("#choice");
 const turn = document.querySelector("#turn");
 const suggest = document.querySelector("#suggest");
-const agreement = document.querySelector("#agreement");
 const gameActions = document.querySelector("#game-actions");
 const gameConfirm = document.querySelector("#game-confirm");
 const confirmAction = document.querySelector("#confirm-action");
@@ -46,6 +55,8 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const botPaceRanges = { 1: [550, 900], 2: [750, 1200], 3: [950, 1450] };
 const markColors = {
   orange: { sq: "rgba(235, 97, 80, 0.62)", arrow: "#ffaa00" },
+  engine: { arrow: "#53dfb2" },
+  alternative: { arrow: "#26364d" },
   green:  { sq: "rgba(114, 198, 92, 0.58)", arrow: "#4eb857" },
   blue:   { sq: "rgba(82, 176, 220, 0.58)", arrow: "#3b9dd9" },
   red:    { sq: "rgba(255, 170, 0, 0.58)", arrow: "#e5534b" }
@@ -67,7 +78,7 @@ function clearAnnotations() {
     tile.classList.remove("marked");
     tile.style.removeProperty("--mark");
   }
-  arrowLayer.replaceChildren();
+  renderArrows();
 }
 
 const timeControls = {
@@ -192,7 +203,7 @@ function squareCenter(index, boardRect) {
   };
 }
 
-function buildArrowElements(from, to, colorName, isPreview) {
+function buildArrowElements(from, to, colorName, opacity = 0.8) {
   const bRect = board.getBoundingClientRect();
   if (!bRect.width || !bRect.height) return null;
   const a = squareCenter(from, bRect);
@@ -202,7 +213,7 @@ function buildArrowElements(from, to, colorName, isPreview) {
   const ns = "http://www.w3.org/2000/svg";
   const g = document.createElementNS(ns, "g");
   const fill = (markColors[colorName] || markColors.orange).arrow;
-  g.setAttribute("opacity", isPreview ? "0.58" : "0.80");
+  g.setAttribute("opacity", opacity);
 
   const size = a.size;
   const shaftW = size * 0.17;
@@ -271,12 +282,19 @@ function renderArrows() {
   if (!bRect.width || !bRect.height) return;
   arrowLayer.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
   const frag = document.createDocumentFragment();
+  // Paint the strongest suggestion last, below the player's annotations.
+  for (let i = engineLines.length - 1; i >= 0; --i) {
+    const { from, to } = engineLines[i].move;
+    const el = i === 0 ? buildArrowElements(from, to, "engine")
+      : buildArrowElements(from, to, "alternative", 0.5);
+    if (el) frag.append(el);
+  }
   for (const arrow of boardArrows.values()) {
-    const el = buildArrowElements(arrow.from, arrow.to, arrow.color, false);
+    const el = buildArrowElements(arrow.from, arrow.to, arrow.color);
     if (el) frag.append(el);
   }
   if (arrowDrag && arrowDrag.to !== null && arrowDrag.to !== arrowDrag.from) {
-    const el = buildArrowElements(arrowDrag.from, arrowDrag.to, arrowDrag.color, true);
+    const el = buildArrowElements(arrowDrag.from, arrowDrag.to, arrowDrag.color, 0.58);
     if (el) frag.append(el);
   }
   arrowLayer.replaceChildren(frag);
@@ -347,6 +365,7 @@ function renderTile(x, y) {
 
 function showPosition(black) {
   flipped = black;
+  evaluation.classList.toggle("flipped", black);
   if (human) {
     const bottom = black ? "Black" : "White";
     for (const clock of clocksEl.children) {
@@ -380,8 +399,7 @@ function updateSession() {
     (!line.legal.length ? "No moves" : botTurn() ? "Bot thinking…" :
       line.side + " to move" + (line.inCheck ? " · Check" : ""));
   gameActions.hidden = !liveGame();
-  suggest.hidden = !interactive();
-  agreement.hidden = !!human || !!line.current.result || line.node.children.length > 0;
+  suggest.hidden = !human || !interactive();
 }
 
 function compute(play) {
@@ -409,9 +427,117 @@ function compute(play) {
   }, play ? botLevel : 3);
 }
 suggest.onclick = () => compute(false);
-agreement.onclick = () => {
-  settings.open = false;
-  if (!human && confirm("Have both sides agreed to a draw?") && line.agreeDraw(true, true)) refreshLine();
+
+function showEvaluation(text, balance) {
+  scoreEl.textContent = text;
+  evaluation.style.setProperty("--white", (50 + 50 * balance) + "%");
+  const description = text ? "Evaluation from White’s perspective: " + text : "Evaluating position";
+  evaluation.setAttribute("aria-label", description);
+  evaluation.title = description;
+}
+
+function showNodes(nodes) {
+  const count = nodes < 1000 ? nodes : nodes < 1000000 ? (nodes / 1000).toFixed(1) + "K" :
+    nodes < 1e9 ? (nodes / 1e6).toFixed(2) + "M" : (nodes / 1e9).toFixed(2) + "B";
+  nodeCount.textContent = count + " nodes";
+}
+
+function stopAnalysis() {
+  analyzer.cancel();
+  nodeCount.textContent = "";
+  analyzedPosition = null;
+  engineLines = [];
+  enginePanel.hidden = evaluation.hidden = true;
+  preview.classList.remove("evaluating");
+}
+
+const engineSettings = document.querySelector("#engine-settings");
+const engineOptions = document.querySelector("#engine-options");
+const searchTime = document.querySelector("#search-time");
+const lineCount = document.querySelector("#multi-lines");
+const threadCount = document.querySelector("#threads");
+threadCount.max = Math.min(4, navigator.hardwareConcurrency || 1);
+threadCount.disabled = threadCount.max === "1";
+
+function expandEngineSettings(open) {
+  engineSettings.setAttribute("aria-expanded", String(open));
+  engineOptions.hidden = !open;
+}
+engineSettings.onclick = () => expandEngineSettings(engineOptions.hidden);
+for (const slider of engineOptions.querySelectorAll("input")) {
+  slider.oninput = () => {
+    const value = slider === searchTime ? (slider.valueAsNumber ? slider.value + "s" : "∞") :
+      slider.value + " / " + slider.max;
+    slider.nextElementSibling.textContent = value;
+    slider.setAttribute("aria-valuetext", value === "∞" ? "No time limit" : value);
+  };
+  slider.oninput();
+  slider.onchange = () => {
+    analyzedPosition = null;
+    syncAnalysis();
+  };
+}
+
+function scoreLabel(score) {
+  const sign = score < 0 ? "−" : score > 0 ? "+" : "";
+  const magnitude = Math.abs(score);
+  return sign + (magnitude > 29000 ? "M" + Math.ceil((30000 - magnitude) / 2) : (magnitude / 100).toFixed(2));
+}
+
+function syncAnalysis() {
+  if (human || !preview.open || !preview.classList.contains("analysis")) return;
+  const enabled = engineToggle.getAttribute("aria-checked") === "true";
+  if (enabled && analyzedPosition === line.current && !line.current.result) return;
+  stopAnalysis();
+  enginePanel.hidden = false;
+  evaluation.hidden = !enabled;
+  preview.classList.toggle("evaluating", enabled);
+  enginePanel.classList.remove("thinking");
+  depthEl.textContent = enabled ? "" : "Off";
+  variationEl.textContent = "";
+  variationEl.removeAttribute("title");
+  showEvaluation("", 0);
+  renderArrows();
+  if (!enabled) return;
+  if (line.current.result) {
+    const result = line.current.result;
+    const winner = result.startsWith("White wins") ? 1 : result.startsWith("Black wins") ? -1 : 0;
+    showEvaluation(winner === 1 ? "1–0" : winner === -1 ? "0–1" : "½–½", winner);
+    depthEl.textContent = "Game over";
+    return;
+  }
+  analyzedPosition = line.current;
+  enginePanel.classList.add("thinking");
+  depthEl.textContent = "Searching…";
+  const options = { seconds: searchTime.valueAsNumber, lines: lineCount.valueAsNumber, threads: threadCount.valueAsNumber };
+  analyzer.request(line, data => {
+    if (!preview.open || human || analyzedPosition !== line.current) return;
+    enginePanel.classList.toggle("thinking", !!data && !data.timedOut && data.depth < AnalysisEngine.maxDepth);
+    engineLines = data?.variations?.slice(0, options.lines) ?? [];
+    renderArrows();
+    if (!data) {
+      depthEl.textContent = "Unavailable";
+      variationEl.textContent = "";
+      evaluation.hidden = true;
+      showEvaluation("", 0);
+      return;
+    }
+    showNodes(data.nodes);
+    if (!data.depth) {
+      depthEl.textContent = "Time limit";
+      return;
+    }
+    const { depth, score } = data;
+    depthEl.textContent = "Depth " + depth + " / " + AnalysisEngine.maxDepth;
+    showEvaluation(scoreLabel(score), Math.tanh(score / 500));
+    variationEl.textContent = variationEl.title = engineLines.map(pv =>
+      (options.lines > 1 ? scoreLabel(pv.score) + "   " : "") + pv.continuation.join("  ")
+    ).join("\n");
+  }, showNodes, options);
+}
+engineToggle.onclick = () => {
+  engineToggle.setAttribute("aria-checked", String(engineToggle.getAttribute("aria-checked") !== "true"));
+  syncAnalysis();
 };
 
 function refreshLine() {
@@ -422,6 +548,7 @@ function refreshLine() {
   pendingSlide = null;
   showPosition(flipped);
   animateSlide(slide);
+  syncAnalysis();
   updateSession();
   updateClockDisplay();
   if (line.current.result) stopClocks();
@@ -767,6 +894,13 @@ navigation.onclick = event => {
 
 preview.addEventListener("keydown", event => {
   if (!preview.classList.contains("analysis")) return;
+  if (event.key === "Escape" && !engineOptions.hidden && !settings.open && moveMenu.hidden) {
+    event.preventDefault();
+    expandEngineSettings(false);
+    engineSettings.focus();
+    return;
+  }
+  if (engineOptions.contains(event.target)) return;
   const keys = { Home: "first", ArrowLeft: "previous", ArrowRight: "next", End: "last" };
   if (event.key === "Escape" && !moveMenu.hidden) {
     event.preventDefault();
@@ -897,6 +1031,8 @@ document.querySelector("#bot-start").onclick = () => {
   openPreview(true, player);
 };
 preview.onclose = () => {
+  expandEngineSettings(false);
+  stopAnalysis();
   closeMoveMenu();
   cancelBot();
   stopClocks();

@@ -51,9 +51,23 @@ if (($steps -join ' ') -ne 'first previous next last') { throw "Move navigation 
 if ($html -notmatch '(?s)<details class="board-settings">.*?data-flip.*?</details>') {
     throw "Missing board settings menu"
 }
-Write-Output "Analysis workspace layout checks passed"
+if ([regex]::Match($html, '(?s)<details class="board-settings">.*?</details>').Value -match 'draw|agreement') {
+    throw "Draw actions belong in bot games only"
+}
+if ($html -notmatch '(?s)class="board-frame".*id="evaluation".*class="board"' -or
+    $html -notmatch '(?s)id="analysis-engine".*id="engine-toggle".*id="engine-score".*id="engine-depth".*id="engine-line"') {
+    throw "Analysis Board is missing its evaluation bar or engine controls"
+}
+if ($html -notmatch '(?s)dist/infinitum.js.*src/rules/board.js.*src/rules/movement.js.*src/engine/analysis.js.*src/ui/dashboard.js') {
+    throw "Expected shared rules and analysis bridge to load before dashboard handlers"
+}
+Write-Output "Analysis workspace and engine layout checks passed"
 
 $ui = Get-Content -Raw (Join-Path $root "src/ui/dashboard.js")
+if (!$ui.Contains('variations?.slice(0, options.lines)') -or
+    !$ui.Contains('engineLines[i].move') -or !$ui.Contains('variationEl.title = engineLines.map(')) {
+    throw "Board arrows and continuation text must use the same selected engine lines"
+}
 if (!$ui.Contains('if (analysis) flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openPreview(true)')) {
     throw "Analysis must open White-side up independently of the bot setup"
 }

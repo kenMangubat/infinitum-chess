@@ -5,9 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Dashboard | Chess Infinitum</title>
   <link rel="stylesheet" href="src/ui/styles/dashboard.css">
+  <script defer src="dist/infinitum.js"></script>
   <script defer src="src/rules/board.js"></script>
   <script defer src="src/rules/movement.js"></script>
   <script defer src="src/engine/testing.js"></script>
+  <script defer src="src/engine/analysis.js"></script>
   <script defer src="src/ui/dashboard.js"></script>
 </head>
 <body id="dashboard">
@@ -126,7 +128,32 @@
       </div>
       <div class="session">
         <span id="turn" role="status"></span>
+        <span id="engine-nodes" title="Positions searched"></span>
       </div>
+      <section id="analysis-engine" aria-label="Position analysis" hidden>
+        <div class="engine-header">
+          <button id="engine-toggle" role="switch" aria-checked="true" aria-label="Engine analysis">
+            <span aria-hidden="true"></span>Engine
+          </button>
+          <strong id="engine-score" title="Positive favors White, negative favors Black"></strong>
+          <span id="engine-depth"></span>
+          <button id="engine-settings" aria-label="Engine settings" title="Engine settings" aria-expanded="false" aria-controls="engine-options">
+            <svg aria-hidden="true"><use href="#gear"/></svg>
+          </button>
+        </div>
+        <div id="engine-options" hidden>
+          <label for="search-time">Search time</label>
+          <input id="search-time" type="range" min="0" max="60" value="0">
+          <output for="search-time"></output>
+          <label for="multi-lines">Multiple lines</label>
+          <input id="multi-lines" type="range" min="0" max="5" value="1">
+          <output for="multi-lines"></output>
+          <label for="threads">Threads</label>
+          <input id="threads" type="range" min="1" max="4" value="1">
+          <output for="threads"></output>
+        </div>
+        <div id="engine-line" aria-label="Best continuation" tabindex="0"></div>
+      </section>
       <div class="notation">
         <div class="columns"><span>#</span><span>White</span><span>Black</span></div>
         <div id="moves" aria-label="Move list"></div>
@@ -162,6 +189,7 @@
           <span class="clock-time">3:00</span>
         </div>
       </div>
+      <div id="evaluation" role="img" aria-label="Evaluating position" hidden><span></span></div>
       <div class="board" role="img"></div>
       <svg class="board-arrows" aria-hidden="true"></svg>
       <details class="board-settings">
@@ -169,7 +197,6 @@
         <div class="board-menu">
           <button data-flip><svg><use href="#flip"/></svg>Flip board</button>
           <button id="suggest">Suggest move</button>
-          <button id="agreement">Record agreed draw</button>
         </div>
       </details>
     </div>
