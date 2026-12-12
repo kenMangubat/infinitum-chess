@@ -198,6 +198,15 @@ class AnalysisLine {
     return true;
   }
 
+  // UNVERIFIED: Immediate resignation is an opt-in local training convention.
+  resign(side, { allowResignation = false } = {}) {
+    if (!allowResignation || !["White", "Black"].includes(side) ||
+        this.current.result || this.node.children.length) return false;
+    this.current.result = opposite(side) + " wins · Resignation";
+    this.legal = [];
+    return true;
+  }
+
   agreeDraw(white, black) {
     if (!white || !black || this.current.result || this.node.children.length > 0) return false;
     this.current.result = "Draw · Agreement";

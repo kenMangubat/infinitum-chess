@@ -234,35 +234,61 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
   .setup-group { margin-top: 10px }
   #setup .setup-actions { margin-top: 14px; padding-top: 12px }
 }
-.clocks {
+#game-actions:not([hidden]) {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-  padding: 0 12px 10px;
-  border-bottom: 1px solid var(--line);
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--line);
+  padding: 4px 8px;
 }
-.clocks[hidden] { display: none }
+#game-actions button {
+  min-height: 40px;
+  font-size: 14px;
+  gap: 7px;
+  color: #c5cddd;
+}
+#game-actions svg { width: 18px; height: 18px }
+#game-actions #offer-draw:hover { color: #f5c050 }
+#game-actions #resign:hover { color: #ffa5a5; background: #ff808012 }
+#game-actions button:hover { background: #303846 }
+#game-confirm { width: min(94%, 380px) }
+#game-confirm .actions { margin-top: 24px }
+#game-confirm .danger { background: #ff9696; color: #281316 }
+#game-confirm .danger:hover { background: #ffbaba }
+#preview.bot-game .preview-controls { overflow-y: auto }
+.bot-game .notation { min-height: 180px }
+.bot-game #preview-title { font-size: 16px }
+/* Keep player rows outside the board and its arrow overlay. */
+.bot-game { --player-row: clamp(36px, 6.5dvh, 52px) }
 .clock {
+  position: absolute;
+  bottom: 100%;
+  left: 22px;
+  right: 0;
+  height: var(--player-row);
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: #141820;
-  color: var(--muted);
+  gap: 8px;
 }
-.clock img { width: 18px; height: 18px; object-fit: contain }
-.clock-side { font-size: 12px; font-weight: 600 }
+.clock.bottom { top: 100%; bottom: auto }
+.clock img { width: 24px; height: 24px; background: #cbd2dd; border-radius: 6px; padding: 2px }
+.clock-player { font-size: 15px; font-weight: 600 }
+.clock-side { color: var(--muted); font-size: 13px }
 .clock-time {
   margin-left: auto;
-  font-size: 15px;
+  min-width: 4.5em;
+  padding: 0 10px;
+  background: #2a303a;
+  border-radius: 6px;
+  color: #c5cddd;
+  font-size: clamp(19px, 3.6dvh, 26px);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--ink);
+  line-height: 1.45;
+  text-align: right;
 }
-.clock.active { border-color: #f5c050; background: #f5c05014 }
-.clock.low .clock-time { color: #ff6b6b }
+.clock.active .clock-time { background: #f5c050; color: #171b23 }
+.clock.low .clock-time { color: #ff9494 }
+.clock.low.active .clock-time { background: #aa303a; color: white }
 #preview { width: min(96%, 88dvh); padding: 12px 22px }
 #preview:not(.analysis) :is(.notation, .board-settings, .clocks), .analysis .setup-flip { display: none }
 .board-frame { position: relative }
@@ -359,7 +385,7 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   background: var(--bg);
   display: grid;
   grid-template-rows: minmax(0, 1fr);
-  grid-template-columns: minmax(0, calc(100dvh - 18px)) clamp(250px, 30vw, 380px);
+  grid-template-columns: minmax(0, calc(100dvh - 18px - 2 * var(--player-row, 0px))) clamp(250px, 30vw, 380px);
   align-items: center;
   justify-content: center;
   gap: clamp(14px, 2.5vw, 44px);
@@ -511,6 +537,17 @@ body:has(#preview.analysis[open]) { overflow: hidden }
     gap: 8px;
   }
   .analysis .board-frame { width: min(100%, max(230px, 100dvh - 250px)) }
+  #preview.bot-game[open] {
+    --player-row: 40px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(250px, 1fr);
+  }
+  .bot-game .board-frame {
+    width: min(100%, max(230px, 100dvh - 365px));
+    margin-block: var(--player-row);
+  }
+  .clock-time { font-size: 21px }
+  .clock { gap: 6px; left: 16px }
   .analysis .preview-controls { grid-area: 2 / 1; height: 100% }
   .analysis .row { padding: 2px 6px 2px 12px }
   .analysis h2 { font-size: 16px }

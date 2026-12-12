@@ -183,6 +183,28 @@ assert.equal(game.agreeDraw(true, false), false);
 assert.equal(game.agreeDraw(true, true), true);
 assert.equal(game.legal.length, 0);
 
+// UNVERIFIED: Only a confirmed local bot resignation can end the live position.
+const localGame = { allowResignation: true };
+assert.equal(game.resign("White", localGame), false);
+for (const side of ["White", "Black"]) {
+  game = new AnalysisLine();
+  assert.equal(game.resign(side), false);
+  assert.equal(game.resign("unknown", localGame), false);
+  const opening = game.legal[0];
+  assert.ok(game.record(opening.from, opening.to));
+  game.step("first");
+  assert.equal(game.resign(side, localGame), false);
+  game.step("last");
+  assert.equal(game.resign(side, localGame), true);
+  assert.equal(game.current.result, opposite(side) + " wins · Resignation");
+  assert.equal(game.legal.length, 0);
+  assert.equal(game.agreeDraw(true, true), false);
+  game.step("first");
+  assert.ok(game.legal.length);
+  game.step("last");
+  assert.equal(game.legal.length, 0);
+}
+
 // Disambiguation & Lichess-style move tree / context-menu operations.
 game = fixture({ c5: "R", g5: "R" });
 play(game, "c5", "e5");

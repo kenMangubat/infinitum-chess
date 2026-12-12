@@ -10,6 +10,13 @@ const choice = document.querySelector("#choice");
 const turn = document.querySelector("#turn");
 const suggest = document.querySelector("#suggest");
 const agreement = document.querySelector("#agreement");
+const gameActions = document.querySelector("#game-actions");
+const gameConfirm = document.querySelector("#game-confirm");
+const confirmAction = document.querySelector("#confirm-action");
+
+function liveGame() {
+  return human && clockState && !clockState.position.result;
+}
 
 function botTurn() {
   return human && line.side !== human && line.cursor === line.last && line.legal.length > 0;
@@ -133,34 +140,33 @@ function updateClockDisplay() {
     if (!box) continue;
     const ms = clockState[side];
     box.querySelector(".clock-time").textContent = formatClock(ms);
-    box.classList.toggle("active", !line.current.result && line.side === side);
+    box.classList.toggle("active", liveGame() && clockState.position.side === side);
     box.classList.toggle("low", ms < 20000);
   }
 }
 
 function startClocks(tc) {
   stopClocks();
-  clockState = { White: tc.base * 1000, Black: tc.base * 1000, inc: tc.inc * 1000, lastTick: performance.now() };
+  clockState = { position: line.current, White: tc.base * 1000, Black: tc.base * 1000, inc: tc.inc * 1000, lastTick: performance.now() };
   updateClockDisplay();
   clockInterval = setInterval(() => {
-    if (!clockState || !preview.open || !human || line.current.result) {
+    if (!preview.open || !liveGame()) {
       stopClocks();
       updateClockDisplay();
       return;
     }
+    if (gameConfirm.open) return;
     const now = performance.now();
     const dt = now - clockState.lastTick;
     clockState.lastTick = now;
-    const active = line.side;
+    const active = clockState.position.side;
     clockState[active] = Math.max(0, clockState[active] - dt);
     if (clockState[active] <= 0) {
-      stopClocks();
-      cancelBot();
+      choice.close();
+      line.step("last");
       line.current.result = opposite(active) + " wins · Time out";
       line.legal = [];
-      updateClockDisplay();
-      showPosition(flipped);
-      updateSession();
+      refreshLine();
       return;
     }
     updateClockDisplay();
@@ -341,6 +347,12 @@ function renderTile(x, y) {
 
 function showPosition(black) {
   flipped = black;
+  if (human) {
+    const bottom = black ? "Black" : "White";
+    for (const clock of clocksEl.children) {
+      clock.classList.toggle("bottom", clock.dataset.clock === bottom);
+    }
+  }
   const tiles = document.createDocumentFragment();
   const label = text => {
     const span = document.createElement("span");
@@ -367,6 +379,7 @@ function updateSession() {
   turn.textContent = line.current.result ||
     (!line.legal.length ? "No moves" : botTurn() ? "Bot thinking…" :
       line.side + " to move" + (line.inCheck ? " · Check" : ""));
+  gameActions.hidden = !liveGame();
   suggest.hidden = !interactive();
   agreement.hidden = !!human || !!line.current.result || line.node.children.length > 0;
 }
@@ -543,6 +556,7 @@ function commit(move, animate = true) {
     pendingSlide = null;
   }
   if (line.record(move.from, move.to, move.castle || move.promotion || "")) {
+    if (human && clockState) clockState.position = line.current;
     if (human && clockState && !line.current.result) {
       clockState[mover] += clockState.inc;
       clockState.lastTick = performance.now();
@@ -779,15 +793,64 @@ for (const button of document.querySelectorAll("[data-flip]")) {
     }
   };
 }
+const gamePrompts = {
+  draw: ["Draw game?", "The bot will accept your offer and the game will end in a draw.", "Confirm draw"],
+  resign: ["Resign game?", "The computer will win. You can still review the moves.", "Resign"],
+  exit: ["Leave game?", "You’ll return to the dashboard. This game won’t be saved.", "Leave game"]
+};
+
+function askGameAction(action) {
+  if (!liveGame() || gameConfirm.open) return;
+  cancelBot();
+  settings.open = false;
+  closeMoveMenu();
+  const [title, message, label] = gamePrompts[action];
+  document.querySelector("#confirm-title").textContent = title;
+  document.querySelector("#confirm-message").textContent = message;
+  confirmAction.textContent = label;
+  confirmAction.classList.toggle("danger", action !== "draw");
+  gameConfirm.returnValue = "";
+  gameConfirm.onclose = () => {
+    if (!preview.open || !liveGame()) return;
+    clockState.lastTick = performance.now();
+    if (gameConfirm.returnValue !== "confirm") {
+      updateSession();
+      if (botTurn()) compute(true);
+      return;
+    }
+    if (action === "exit") return preview.close();
+    line.step("last");
+    if (action === "draw") line.agreeDraw(true, true);
+    else line.resign(human, { allowResignation: true });
+    refreshLine();
+  };
+  gameConfirm.showModal();
+}
+
+document.querySelector("#keep-playing").onclick = () => gameConfirm.close();
+confirmAction.onclick = () => gameConfirm.close("confirm");
+document.querySelector("#offer-draw").onclick = () => askGameAction("draw");
+document.querySelector("#resign").onclick = () => askGameAction("resign");
+preview.oncancel = event => {
+  if (!liveGame()) return;
+  event.preventDefault();
+  askGameAction("exit");
+};
+
 for (const dialog of document.querySelectorAll("dialog[aria-labelledby]")) {
   const close = document.createElement("button");
   close.setAttribute("aria-label", "Close");
   close.innerHTML = '<svg><use href="#close"/></svg>';
-  close.onclick = () => dialog.close();
+  close.onclick = () => {
+    if (dialog === preview && liveGame()) askGameAction("exit");
+    else dialog.close();
+  };
   dialog.querySelector(".row").append(close);
 }
 function openPreview(analysis, player = null) {
   human = player;
+  if (analysis) flipped = player === "Black";
+  preview.classList.toggle("bot-game", !!player);
   preview.classList.toggle("analysis", analysis);
   const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
   document.querySelector("#preview-title").textContent = human
@@ -795,6 +858,12 @@ function openPreview(analysis, player = null) {
     : analysis ? "Analysis Board" : "Starting position";
   settings.open = false;
   preview.showModal();
+  if (human) {
+    for (const clock of clocksEl.children) {
+      clock.querySelector(".clock-player").textContent = clock.dataset.clock === human ? "You" : "Computer";
+    }
+    startClocks(selectedTc);
+  }
   if (analysis) refreshLine();
   else showPosition(flipped);
   moves.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
@@ -809,12 +878,6 @@ for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {
     const target = button.dataset.open;
     if (target === "analysis") return openPreview(true);
-    if (target === "setup") {
-      const current = setup.querySelector('input[name="side"]:checked')?.value;
-      if (current !== "random") {
-        setup.querySelector(flipped ? 'input[name="side"][value="black"]' : 'input[name="side"][value="white"]').checked = true;
-      }
-    }
     document.getElementById(target).showModal();
   };
 }
@@ -827,18 +890,18 @@ document.querySelector("#apply").onclick = () => {
 document.querySelector("#bot-start").onclick = () => {
   cancelBot();
   botLevel = Number(setup.querySelector('input[name="level"]:checked')?.value || 2);
-  flipped = chosenSideBlack();
+  const player = chosenSideBlack() ? "Black" : "White";
   setup.close();
   line = new AnalysisLine();
   moves.replaceChildren();
-  openPreview(true, flipped ? "Black" : "White");
-  startClocks(selectedTc);
+  openPreview(true, player);
 };
 preview.onclose = () => {
   closeMoveMenu();
   cancelBot();
   stopClocks();
   clockState = null;
+  gameActions.hidden = true;
   clearAnnotations();
   line = new AnalysisLine();
   moves.replaceChildren();

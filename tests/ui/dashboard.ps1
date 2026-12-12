@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 $root = Join-Path $PSScriptRoot "../.."
 $html = Get-Content -Raw (Join-Path $root "index.html")
 $styles = Join-Path $root "src/ui/styles"
@@ -52,6 +52,24 @@ if ($html -notmatch '(?s)<details class="board-settings">.*?data-flip.*?</detail
     throw "Missing board settings menu"
 }
 Write-Output "Analysis workspace layout checks passed"
+
+$ui = Get-Content -Raw (Join-Path $root "src/ui/dashboard.js")
+if (!$ui.Contains('if (analysis) flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openPreview(true)')) {
+    throw "Analysis must open White-side up independently of the bot setup"
+}
+foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign") {
+    if (!$html.Contains('id="' + $id + '"') -or !$ui.Contains('querySelector("#' + $id + '")')) {
+        throw "Missing game control $id"
+    }
+}
+if ($notation -notmatch '(?s)id="moves".*id="game-actions".*class="navigation"') {
+    throw "Draw and Resign should sit between the move list and navigation"
+}
+if ($html -notmatch '(?s)class="board-frame">\s*<div id="clocks".*data-clock="White".*data-clock="Black"' -or
+    !$ui.Contains('clock.classList.toggle("bottom", clock.dataset.clock === bottom)')) {
+    throw "Both player clocks should follow the board orientation"
+}
+Write-Output "Board orientation and bot control wiring checks passed"
 
 $intro = Get-Content -Raw (Join-Path $root "src/ui/intro.js")
 if ($intro -notmatch 'setTimeout\(.*?,\s*(\d+)\)') { throw "Missing intro timeout" }
