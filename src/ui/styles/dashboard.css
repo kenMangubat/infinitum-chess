@@ -124,92 +124,98 @@ p { color: var(--muted); margin-top: 9px }
 .primary:hover { background: #ffd77d; color: #101c2e }
 dialog { width: min(94%, 440px); padding: 24px }
 dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
-.setup-sub { font-size: 14px; color: var(--muted); margin-top: 6px }
-.setup-group { margin-top: 18px }
-.setup-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: .06em;
-  color: var(--muted);
-  margin-bottom: 8px;
+#setup {
+  --gold: #f5c050;
+  width: min(94%, 464px);
+  padding: clamp(14px, 4vw, 24px);
 }
-.setup-label-icon img { width: 15px; height: 15px; object-fit: contain }
-.segmented {
+#setup-title { font-size: 21px; gap: 12px }
+#setup-title svg { width: 25px; height: 25px; color: var(--gold) }
+.setup-group { margin-top: 20px }
+.setup-label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .09em;
+}
+.segmented, .tc-presets {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
-.segmented label {
+.setup-group label {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
+  min-height: 44px;
   margin: 0;
-  padding: 10px 8px;
-  border: 1px solid var(--line);
+  padding: 6px 2px;
+  border: 1px solid #343d4d;
   border-radius: 10px;
   background: #141820;
-  color: var(--muted);
+  color: #c5cddd;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
   transition: border-color .15s, background-color .15s, color .15s;
 }
-.side-picker label, .tc-categories label {
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 8px 10px;
+.setup-group label:hover { border-color: #667286; color: var(--ink) }
+.setup-group label:has(:checked) {
+  border-color: var(--gold);
+  background: #f5c05014;
+  color: var(--gold);
 }
-.side-piece { width: 30px; height: 30px; object-fit: contain }
-.side-split { display: inline-flex; align-items: center; height: 30px }
-.side-split img { width: 24px; height: 24px; object-fit: contain }
-.side-split img:last-child { margin-left: -7px }
-.tc-icon { width: 22px; height: 22px; object-fit: cover; border-radius: 5px }
-.tc-presets {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  margin-top: 8px;
+.setup-group label:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
+.setup-group input { position: absolute; opacity: 0; pointer-events: none }
+.side-picker label { flex-direction: column; padding: 12px 2px 10px }
+.side-picker label:has(:checked)::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: 10px;
+  width: 4px;
+  height: 8px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
-.tc-chip {
-  position: relative;
+.side-piece, .side-split {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0;
-  padding: 7px 6px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: #141820;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: border-color .15s, background-color .15s, color .15s;
+  box-sizing: content-box;
+  padding: 5px;
+  height: 30px;
+  border-radius: 22px;
+  background: #cbd2dd;
 }
-.tc-chip:hover { border-color: #3e485c; color: var(--ink) }
-.tc-chip:has(:checked) { border-color: #f5c050; background: #f5c05018; color: var(--ink) }
-.tc-chip input { position: absolute; opacity: 0; pointer-events: none }
-.segmented label:hover { border-color: #3e485c; color: var(--ink) }
-.segmented label:has(:checked) {
-  border-color: #f5c050;
-  background: #f5c05018;
-  color: var(--ink);
+.side-split { padding-inline: 7px }
+.side-split img:last-child { margin-left: -7px }
+.tc-icon { object-fit: cover; border-radius: 5px }
+.tc-categories {
+  padding: 4px;
+  background: #10141b;
+  border-radius: 11px;
+  gap: 2px;
 }
-.segmented label:has(:focus-visible), .tc-chip:has(:focus-visible) { outline: 3px solid var(--blue); outline-offset: 2px }
-.segmented input { position: absolute; opacity: 0; pointer-events: none }
-.setup-actions {
-  margin-top: 22px;
-  padding-top: 16px;
+.tc-categories label { min-height: 38px; border: none; background: transparent; border-radius: 8px }
+.tc-categories label:hover { background: var(--hover) }
+.tc-categories label:has(:checked) { background: #303846 }
+.tc-presets { margin-top: 10px; font-variant-numeric: tabular-nums }
+#setup .setup-actions {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 12px;
+  margin-top: 24px;
+  padding-top: 18px;
   border-top: 1px solid var(--line);
-  gap: 10px;
 }
+#setup .setup-actions button { margin: 0; padding: 6px; min-height: 46px }
 .secondary {
   padding: 10px 16px;
   border: 1px solid var(--line);
@@ -217,7 +223,17 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
   color: var(--ink);
 }
 .secondary:hover { background: #2c3444; color: #fff }
-.setup-actions .primary { padding: 10px 22px }
+@media (max-width: 400px) {
+  #setup-title { font-size: 18px; gap: 8px }
+  .setup-group label, #setup .setup-actions button { font-size: 13px; gap: 4px }
+  #setup .setup-actions { grid-template-columns: 1fr 1.2fr; gap: 8px }
+  .side-picker label:has(:checked)::after { right: 6px; top: 5px }
+}
+@media (max-height: 600px) {
+  #setup { padding-block: 12px }
+  .setup-group { margin-top: 10px }
+  #setup .setup-actions { margin-top: 14px; padding-top: 12px }
+}
 .clocks {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

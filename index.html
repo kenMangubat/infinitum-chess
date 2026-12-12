@@ -46,8 +46,9 @@
     </section>
   </main>
   <dialog id="setup" aria-labelledby="setup-title">
-    <div class="row"><h2 id="setup-title">Play vs Computer</h2></div>
-    <p class="setup-sub">Choose your side, time control, and bot level.</p>
+    <div class="row">
+      <h2 id="setup-title"><svg aria-hidden="true"><use href="#computer"/></svg>Play vs Computer</h2>
+    </div>
     <div class="setup-group">
       <span class="setup-label">Play as</span>
       <div class="segmented side-picker" role="radiogroup" aria-label="Play as">
@@ -72,13 +73,11 @@
       </div>
     </div>
     <div class="setup-group">
-      <span class="setup-label setup-label-icon">
-        <img src="assets/icons/timecontrol.png" alt="" width="15" height="15">Time control
-      </span>
+      <span class="setup-label">Time control</span>
       <div class="segmented tc-categories" role="radiogroup" aria-label="Time control category">
         <label class="tc-card">
           <input type="radio" name="tc-cat" value="bullet">
-          <img class="tc-icon" src="assets/icons/bullet.jpg" alt="" width="22" height="22">
+          <img class="tc-icon" src="assets/icons/bullet.png" alt="" width="22" height="22">
           <span>Bullet</span>
         </label>
         <label class="tc-card">
@@ -104,7 +103,7 @@
     </div>
     <div class="actions setup-actions">
       <button id="apply" class="secondary">Preview board</button>
-      <button class="primary" id="bot-start">Start game</button>
+      <button class="primary" id="bot-start">Start game<svg aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
   </dialog>
   <dialog id="choice" aria-labelledby="choice-title">
