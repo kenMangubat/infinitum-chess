@@ -1,0 +1,21 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
+<defs>
+ <linearGradient id="face" x2=".8" y2="1"><stop stop-color="#d1e8ff"/><stop offset=".44" stop-color="#85baff"/><stop offset="1" stop-color="#366be0"/></linearGradient>
+ <linearGradient id="edge" x2=".1" y2="1"><stop stop-color="#568bfa"/><stop offset="1" stop-color="#193782"/></linearGradient>
+ <pattern id="tiles" width="64" height="32" patternUnits="userSpaceOnUse"><path fill="#629aff" opacity=".16" d="M0 16 32 0 64 16 32 32Z"/></pattern>
+</defs>
+<path fill="url(#tiles)" d="M0 136 130 68 250 128 105 211Z"/>
+<g fill="#83b8ff"><path d="m46 61 2 7 7 2-7 2-2 7-2-7-7-2 7-2zm133 28 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><circle cx="161" cy="46" r="2"/><circle cx="32" cy="120" r="2"/></g>
+<ellipse cx="115" cy="174" rx="66" ry="16" fill="#092353" opacity=".48"/>
+<path fill="url(#edge)" d="M60 159v13c24 17 86 17 110 0v-13Z"/>
+<ellipse cx="115" cy="159" rx="55" ry="15" fill="url(#face)"/>
+<path fill="url(#edge)" d="M72 143 65 157c18 15 82 15 100 0l-7-14Z"/>
+<ellipse cx="115" cy="144" rx="45" ry="12" fill="#86bcff"/>
+<path fill="url(#edge)" d="M85 49 82 28l17 12 13-11 5 13q58 12 43 100-34 16-86 2l26-42 1-23Z"/>
+<path fill="url(#face)" d="M74 144q9-21 23-34 12-12 11-30L87 99l-17 1-9-13 21-32 9-6-3-19 20 17q47 10 34 100-33 8-68-3Z"/>
+<path fill="#d5ecff" d="m61 87 21-32 9-6-3-19 8 21-10 7Z"/>
+<path fill="#2457bf" d="m83 68 14-6-7 9h-6zm-16 19 7-5-4 7Z"/>
+<path fill="#284eab" d="m70 100 16-6 22-14-21 19z"/>
+<path fill="#639bf7" d="M108 47q55 3 52 95l-18 5q13-80-34-100"/>
+<path fill="#3164cb" d="m150 76 9 4-7 2zm5 17 8 4-7 2zm3 19 8 4-7 2z"/>
+</svg>

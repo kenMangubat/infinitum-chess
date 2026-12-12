@@ -1,0 +1,20 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 220">
+<defs>
+ <linearGradient id="rim" x2=".8" y2="1"><stop stop-color="#c0fff0"/><stop offset=".55" stop-color="#57e0c4"/><stop offset="1" stop-color="#1b9f92"/></linearGradient>
+ <linearGradient id="glass" x2=".3" y2="1"><stop stop-color="#235b65"/><stop offset="1" stop-color="#103541"/></linearGradient>
+ <pattern id="tiles" width="64" height="32" patternUnits="userSpaceOnUse"><path fill="#3bdfbe" opacity=".17" d="M0 16 32 0 64 16 32 32Z"/></pattern>
+</defs>
+<path fill="url(#tiles)" d="M0 136 130 68 250 128 105 211Z"/>
+<path fill="#71efd6" d="m45 70 2 7 7 2-7 2-2 7-2-7-7-2 7-2zm123-26 2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>
+<ellipse cx="124" cy="171" rx="67" ry="13" fill="#072f38" opacity=".45"/>
+<g transform="rotate(-42 105 96)">
+<rect x="96" y="137" width="18" height="43" fill="#1a817b"/>
+<rect x="92" y="161" width="27" height="56" rx="9" fill="#11685f"/>
+<rect x="92" y="158" width="21" height="55" rx="8" fill="url(#rim)"/>
+<circle cx="104" cy="100" r="56" fill="#13736b"/>
+<circle cx="105" cy="94" r="56" fill="url(#rim)"/>
+<circle cx="105" cy="94" r="46" fill="url(#glass)" stroke="#1b817d" stroke-width="3"/>
+</g>
+<g fill="url(#rim)"><rect x="76" y="99" width="12" height="19" rx="2"/><rect x="96" y="85" width="12" height="33" rx="2"/><rect x="116" y="71" width="12" height="47" rx="2"/></g>
+<path d="M62 92q2-27 32-37" fill="none" stroke="#fff" opacity=".23" stroke-width="4" stroke-linecap="round"/>
+</svg>

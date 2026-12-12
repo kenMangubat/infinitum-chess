@@ -1,0 +1,99 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard | Chess Infinitum</title>
+  <link rel="stylesheet" href="src/ui/styles/dashboard.css">
+  <script defer src="src/ui/dashboard.js"></script>
+</head>
+<body id="dashboard">
+  <dialog id="intro" closedby="none" aria-label="Loading Chess Infinitum">
+    <canvas aria-hidden="true"></canvas>
+    <img src="assets/infinitumlogo.png" alt="Chess Infinitum" width="320" height="100">
+  </dialog>
+  <script src="src/ui/intro.js"></script>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="M6 4Q6 2 8 3L21 11Q22 12 21 13L8 21Q6 22 6 20Z"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 4v16h17M9 15v-4m5 4V5m5 10V8"/></symbol>
+    <symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.3 9.3 0 0 1 10 3a9.3 9.3 0 1 0 11 11Z"/></symbol>
+    <symbol id="flip" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
+    <symbol id="expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1 7M12 7v5l3 2"/></symbol>
+  </svg>
+  <header>
+    <div class="bar">
+      <a class="brand" href="#dashboard" aria-label="Chess Infinitum home">
+        <img src="assets/infinitumlogo.png" width="320" height="100" alt="Chess Infinitum">
+      </a>
+      <nav aria-label="Main">
+        <a aria-current="page" href="#dashboard"><svg><use href="#grid"/></svg>Dashboard</a>
+        <button data-open="setup"><svg><use href="#play"/></svg>Play</button>
+        <button data-open="analysis"><svg><use href="#chart"/></svg>Analysis</button>
+      </nav>
+      <div class="tools">
+        <button data-open="rules"><svg><use href="#book"/></svg>Rules</button>
+        <button id="theme" aria-label="Switch to light theme" title="Switch to light theme"><svg><use href="#sun"/></svg></button>
+      </div>
+    </div>
+  </header>
+  <main aria-label="Dashboard">
+    <section class="panel position" aria-label="Board preview">
+      <div class="row">
+        <h1>Starting position</h1>
+        <button data-flip aria-label="Flip board" title="Flip board"><svg><use href="#flip"/></svg></button>
+        <button data-open="preview" aria-label="Expand board" title="Expand board"><svg><use href="#expand"/></svg></button>
+      </div>
+      <div class="board" role="img"></div>
+    </section>
+    <div class="side">
+      <section class="panel mode computer">
+        <h2>Play vs Computer</h2>
+        <p>Practice against a bot at<br>your own pace.</p>
+        <button data-open="setup">Set up game <svg><use href="#arrow"/></svg></button>
+      </section>
+      <section class="panel mode study">
+        <h2>Analysis Board</h2>
+        <p>Explore positions and<br>study your moves.</p>
+        <button data-open="analysis">Open board <svg><use href="#arrow"/></svg></button>
+      </section>
+      <section class="panel recent">
+        <h2><svg><use href="#history"/></svg>Recent games</h2>
+        <div class="empty">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 5h12v8l-3 4v11l6 8H15l6-8V17l-3-4ZM15 13h18M11 42h26M9 17H4v17h6m29-17h5v17h-6"/></svg>
+          <strong>No games yet</strong>
+          <p>Your completed games will appear here.</p>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="setup" aria-labelledby="setup-title">
+    <div class="row"><h2 id="setup-title">Play vs Computer</h2></div>
+    <p>Preview your starting side. Computer play isn’t available yet.</p>
+    <fieldset><legend>Play as</legend>
+      <label><input type="radio" name="side" value="white" checked> White</label>
+      <label><input type="radio" name="side" value="black"> Black</label>
+    </fieldset>
+    <button class="primary" id="apply">Preview position</button>
+  </dialog>
+  <dialog id="rules" aria-labelledby="rules-title">
+    <div class="row"><h2 id="rules-title">Chess Infinitum rules</h2></div>
+    <h3>The board</h3><p>Each side starts with 15 pieces, including six pawns and one Wizard. Eight squares are missing from the 10 × 10 grid, leaving 92 playable squares.</p>
+    <h3>The Wizard</h3><p>The Wizard moves like a queen. The opposing king cannot capture it.</p>
+    <h3>Infinitum zones</h3><p>The red and gold squares mark each side’s special zone. Published descriptions suggest a friendly piece can also move as if it started on a vacant square in its zone.</p>
+    <p>This guide is preliminary. Zone interactions, pawn rules, castling and game-ending conditions still need confirmation.</p>
+  </dialog>
+  <dialog id="preview" aria-labelledby="preview-title">
+    <div class="row"><h2 id="preview-title">Starting position</h2>
+      <button data-flip aria-label="Flip board" title="Flip board"><svg><use href="#flip"/></svg></button>
+    </div>
+    <p>Read-only preview. Move analysis isn’t available yet.</p>
+    <div class="board" role="img"></div>
+  </dialog>
+</body>
+</html>
