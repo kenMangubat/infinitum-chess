@@ -21,6 +21,19 @@ foreach ($match in [regex]::Matches($html, 'data-open="(\w+)"')) {
 }
 Write-Output "Dashboard asset, icon and dialog checks passed"
 
+$main = [regex]::Match($html, '(?s)<main\b.*?</main>').Value
+if (!$main.Contains('src="assets/hero-scene.png"')) { throw "Missing dashboard hero" }
+if ($html.Contains('<header') -or !$main.Contains('class="brand" src="assets/infinitumlogo.png"')) {
+    throw "Expected the logo directly on the hero without a separate header"
+}
+foreach ($mode in 'setup','analysis') {
+    $target = 'data-open="' + $mode + '"'
+    if (!$main.Contains($target) -or [regex]::Matches($html, $target).Count -ne 1) {
+        throw "Expected a single $mode control in the dashboard hero"
+    }
+}
+Write-Output "Dashboard hero and mode checks passed"
+
 $intro = Get-Content -Raw (Join-Path $root "src/ui/intro.js")
 if ($intro -notmatch 'setTimeout\(.*?,\s*(\d+)\)') { throw "Missing intro timeout" }
 $duration = [int]$Matches[1]
@@ -42,3 +55,19 @@ if (!$intro.Contains('window.addEventListener("load"') -or
     throw "Dashboard must wait for page load"
 }
 Write-Output "Loading screen checks passed"
+
+foreach ($piece in 'P','R','N','B','Q','K') {
+    foreach ($side in 'w','b') {
+        $symbol = if ($side -eq 'w') { $piece } else { $piece.ToLowerInvariant() }
+        $name = "$side$piece.svg"
+        $mapping = '[data-piece="' + $symbol + '"] { --piece: url(../../../assets/pieces/' + $name + ')'
+        if (!$css.Contains($mapping)) { throw "Missing piece mapping for $symbol" }
+        [xml]$image = Get-Content -Raw (Join-Path $root "assets/pieces/$name")
+        if ($image.svg.viewBox -ne '0 0 45 45') { throw "Unexpected artwork scale in $name" }
+    }
+}
+[xml]$wizards = Get-Content -Raw (Join-Path $root "assets/pieces/infinitum.svg")
+if ($wizards.svg.viewBox -ne '0 0 45 90' -or ($wizards.svg.use.fill -join ' ') -ne '#fff #000') {
+    throw "Expected White and Black Wizards stacked at the same scale as other pieces"
+}
+Write-Output "Cburnett and Wizard artwork checks passed"

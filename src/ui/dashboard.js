@@ -1,9 +1,20 @@
-﻿const boards = document.querySelectorAll(".board");
+﻿const board = document.querySelector(".board");
 const preview = document.querySelector("#preview");
 const setup = document.querySelector("#setup");
 let flipped = false;
 
-// Slice the static reference image so pieces stay upright in either orientation.
+function renderTile(x, y) {
+  const tile = document.createElement("i");
+  const piece = referenceBoard.rows[y][x];
+  if (piece === "#") return tile;
+
+  const square = "abcdefghij"[x] + (10 - y);
+  tile.className = (x + y) % 2 ? "light-square" : "dark-square";
+  if (referenceBoard.zones.has(square)) tile.classList.add("zone");
+  if (piece !== ".") tile.dataset.piece = piece;
+  return tile;
+}
+
 function showPosition(black) {
   flipped = black;
   const tiles = document.createDocumentFragment();
@@ -17,17 +28,14 @@ function showPosition(black) {
     label(10 - y);
     for (let col = 0; col < 10; col++) {
       const x = black ? 9 - col : col;
-      const tile = document.createElement("i");
-      tile.style.setProperty("--tile", (100 * x / 9) + "% " + (100 * y / 9) + "%");
-      tiles.append(tile);
+      tiles.append(renderTile(x, y));
     }
   }
   label("");
   for (const file of black ? "jihgfedcba" : "abcdefghij") label(file);
-  for (const board of boards) {
-    board.replaceChildren(tiles.cloneNode(true));
-    board.setAttribute("aria-label", "Chess Infinitum reference position, " + (black ? "Black" : "White") + " at bottom");
-  }
+
+  board.replaceChildren(tiles);
+  board.setAttribute("aria-label", "Chess Infinitum reference position, " + (black ? "Black" : "White") + " at bottom");
 }
 showPosition(false);
 
@@ -41,28 +49,24 @@ for (const dialog of document.querySelectorAll("dialog[aria-labelledby]")) {
   close.onclick = () => dialog.close();
   dialog.querySelector(".row").append(close);
 }
+function openPreview(analysis) {
+  preview.classList.toggle("analysis", analysis);
+  document.querySelector("#preview-title").textContent = analysis ? "Analysis Board" : "Starting position";
+  preview.showModal();
+}
+
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {
     const target = button.dataset.open;
-    const analysis = target === "analysis";
-    preview.classList.toggle("analysis", analysis);
-    document.querySelector("#preview-title").textContent = analysis ? "Analysis Board" : "Starting position";
+    if (target === "analysis") return openPreview(true);
     if (target === "setup") {
       setup.querySelector(flipped ? '[value="black"]' : '[value="white"]').checked = true;
     }
-    (analysis ? preview : document.getElementById(target)).showModal();
+    document.getElementById(target).showModal();
   };
 }
 document.querySelector("#apply").onclick = () => {
   showPosition(setup.querySelector(":checked").value === "black");
   setup.close();
-  document.querySelector('[data-open="preview"]').click();
-};
-
-const theme = document.querySelector("#theme");
-theme.onclick = () => {
-  const light = document.documentElement.classList.toggle("light");
-  theme.querySelector("use").setAttribute("href", light ? "#moon" : "#sun");
-  theme.title = light ? "Switch to dark theme" : "Switch to light theme";
-  theme.setAttribute("aria-label", theme.title);
+  openPreview(false);
 };

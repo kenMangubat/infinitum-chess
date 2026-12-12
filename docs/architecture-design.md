@@ -2,9 +2,9 @@
 
 **Status:** Draft (pending review and approval)  
 
-The current dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. Its read-only board uses the reference image. Side selection changes the preview orientation only. Computer play, move analysis and saved games remain planned.
+The current dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. The hero image (`assets/hero-scene.png`) fills the viewport with the logo in the upper left and the two mode controls near the bottom. Play vs Computer opens side selection and Analysis Board opens the read-only preview directly. The preview uses the diagram in `src/rules/board.js`, transcribed from the reference image. Each piece is centered at 96% of the square size. The twelve standard SVGs are the unmodified Cburnett set by Colin M. L. Burnett, copied from the Python chess project. See [artwork credit and GPL-2.0-or-later license](../assets/pieces/COPYING.txt). The custom Wizard pair in `assets/pieces/infinitum.svg` uses the same 45 × 45 drawing scale, with White above Black. Flipping changes the display order and keeps the pieces upright. Side selection changes the preview orientation only. Computer play, move analysis and saved games remain planned.
 
-The loading screen waits for the 7.5-second orb animation and the browser load event. If loading takes longer, the logo stays visible. Reduced-motion users see the static logo only while the page loads. The loader has no skip control and makes no external connection test. Dashboard links stay on the page to avoid replaying the intro.
+The loading screen waits for the 7.5-second orb animation and the browser load event. If loading takes longer, the logo stays visible. Reduced-motion users see the static logo only while the page loads. The loader has no skip control and makes no external connection test.
 **Primary References:** [AGENTS.md](../AGENTS.md), [rules-reference.md](./rules-reference.md), [infinitum-boardv1.png](../assets/board/infinitum-boardv1.png)
 
 ---

@@ -157,6 +157,15 @@ Avoid:
 
 Prioritize usability, accuracy, and visual consistency.
 
+### 4.1. Approved Chess Piece Design (Locked)
+
+The project owner has approved the current chess piece design as final. All AI agents must preserve it across every board, preview, and game mode.
+
+- Keep the 12 Cburnett SVGs in `assets/pieces/` and both custom Wizards in `assets/pieces/infinitum.svg` unchanged. Never edit, regenerate, replace, delete, or substitute these assets.
+- Preserve the current silhouettes, colors, outlines, proportions, and centered sizing at 96% of each square. Never use CSS, filters, overlays, or rendering code to restyle the pieces.
+- Responsive board scaling, movement, and board flipping must preserve the approved design.
+- This rule takes precedence over general UI redesign, theme, and piece customization requests. Only a direct, explicit instruction from the project owner to change the approved piece design may lift this restriction.
+
 ## 5. Strict Change Discipline
 
 Before modifying the project:
