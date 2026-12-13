@@ -266,21 +266,21 @@ game = fixture({ b8: "P", c9: "r", a9: "q" });
 play(game, "b8", "a9", "R");
 assert.equal(game.current.notation, "bxa9=R");
 
-// The two one-step castlings retain their old internal identifiers for replay.
+// Kingside (f1-g1/h1-f1) and Queenside long castle (f1-d1/c1-e1), mirrored on rank 10.
 for (const rank of [1, 10]) {
   const white = rank === 1;
   const side = white ? "White" : "Black";
   const rook = white ? "R" : "r";
   const king = white ? "K" : "k";
-  for (const [id, k, r] of [["K2", "g", "f"], ["Q3", "e", "f"]]) {
+  for (const [id, k, r, count, notation] of [["K2", "g", "f", 2, "O-O+"], ["Q3", "d", "e", 1, "O-O-O"]]) {
     game = fixture({ ["c" + rank]: rook, ["h" + rank]: rook }, side);
     assert.deepEqual(game.legal.filter(m => m.castle).map(m => m.castle), ["K2", "Q3"]);
-    assert.equal(game.choices(at("f" + rank), at(k + rank)).length, 2);
+    assert.equal(game.choices(at("f" + rank), at(k + rank)).length, count);
     play(game, "f" + rank, k + rank, id);
     assert.equal(game.current.cells[at(k + rank)], king);
     assert.equal(game.current.cells[at(r + rank)], rook);
     assert.ok(game.current.castled.includes(side));
-    assert.equal(game.current.notation, id === "K2" ? "O-O+" : "O-O-O+");
+    assert.equal(game.current.notation, notation);
     assert.equal(game.current.quiet, 1);
     game.go(0);
     assert.ok(game.legal.some(m => m.castle === id));
@@ -289,7 +289,12 @@ for (const rank of [1, 10]) {
 const castleCount = g => g.legal.filter(m => m.castle).length;
 assert.equal(castleCount(fixture({ h1: "R", g1: "N" })), 0); // Blocked
 assert.equal(castleCount(fixture({ c1: "R", h1: "R", e8: "r" })), 0); // Out of Infinitum-projected check
-assert.equal(castleCount(fixture({ h1: "R", g5: "r" })), 0); // Through/into attacked g1
+assert.equal(castleCount(fixture({ h1: "R", g5: "r" })), 0); // Into attacked g1
+assert.equal(castleCount(fixture({ c1: "R", e5: "r" })), 0); // Through directly attacked e1
+assert.equal(castleCount(fixture({ c1: "R", d5: "r" })), 0); // Into attacked d1
+assert.equal(castleCount(fixture({ c1: "R", f8: "r", f4: "P" })), 0); // Through Magic-Square-projected attack on e1
+assert.equal(castleCount(fixture({ c10: "r", e5: "R" }, "Black")), 0); // Black through attacked e10
+assert.equal(castleCount(fixture({ c10: "r", d5: "R" }, "Black")), 0); // Black into attacked d10
 game = fixture({ c1: "R", h1: "R", h5: "r" });
 assert.ok(!game.legal.some(m => m.castle === "K1") && game.legal.some(m => m.castle === "K2"));
 for (const source of ["h", "f"]) {

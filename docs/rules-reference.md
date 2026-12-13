@@ -204,14 +204,14 @@ Promote on the last playable square of the destination file, including after a c
 
 ## 10. Castling
 
-The King and participating Rook must be unmoved. Every square between them must be empty, and the King safe before and after the move. The King moves one square, so there is no intermediate King square.
+The King and participating Rook must be unmoved. Every square between them must be empty, and the King must be safe before, on every square it passes through (`e1` / `e10` for Queenside), and on its landing square (`g1`/`d1` or `g10`/`d10`).
 
 | Side | White | Black |
 |---|---|---|
 | Kingside | K f1–g1, R h1–f1 | K f10–g10, R h10–f10 |
-| Queenside | K f1–e1, R c1–f1 | K f10–e10, R c10–f10 |
+| Queenside | K f1–d1, R c1–e1 | K f10–d10, R c10–e10 |
 
-The 2005 article in section 13 describes five historical configurations. Only its second kingside and third queenside configurations match the owner's specification.
+The 2005 article in section 13 describes five historical configurations. Kingside (`K f1–g1, R h1–f1`) and Queenside long castle (`K f1–d1, R c1–e1`, confirmed from IM Kamatyas) match the owner's specification.
 
 ## 11. Winning Conditions
 

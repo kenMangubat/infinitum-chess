@@ -9,7 +9,7 @@ constexpr int squares = 100;
 constexpr int home[] = {92, 97, 2, 7};
 constexpr char promotions[] = " QRBN";
 struct Castle { int rook, kingTo, rookTo; };
-constexpr Castle castles[] = {{7,6,5}, {2,4,5}};
+constexpr Castle castles[] = {{7,6,5}, {2,3,4}};
 
 inline char kind(char p) { return char(p & ~32); }
 inline char color(char p, int side) { return char(p + 32 * side); }
@@ -228,8 +228,14 @@ inline void addCastles(const Position& p, Moves& moves) {
             if (p.cells[j] != '.') { safe = false; break; }
         }
         if (!safe) continue;
-        // Both castles move the King one square. The shared legalAfter
-        // filter checks the final board including the rook relocation.
+        for (int j = a + delta; j != b; j += delta) {
+            if (visitAttackers(p, j, p.side ^ 1, [](int, bool) { return true; })) {
+                safe = false;
+                break;
+            }
+        }
+        if (!safe) continue;
+        // The shared legalAfter filter checks the final board including the rook relocation.
         moves.add(pack(a, b, 5 + n));
     }
 }
