@@ -209,6 +209,7 @@ function startClocks(tc) {
       playSound("game_end");
       line.legal = [];
       refreshLine();
+      showGameResult("Time out");
       return;
     }
     updateClockDisplay();
@@ -769,7 +770,7 @@ function commit(move, animate = true) {
     }
     renderMoves();
     refreshLine();
-    if (human && line.current.result?.includes("Checkmate")) showGameResult("Checkmate");
+    if (human && line.current.result) showGameResult(line.current.result.split(" · ")[1] || "Game over");
   } else {
     pendingSlide = null;
   }
@@ -1056,8 +1057,7 @@ function askGameAction(action) {
     if (!finished) return;
     playSound("game_end");
     refreshLine();
-    if (action === "draw") return;
-    showGameResult("You resigned");
+    showGameResult(action === "draw" ? "Draw agreed" : "You resigned");
   };
   gameConfirm.showModal();
 }
@@ -1068,6 +1068,23 @@ document.querySelector("#offer-draw").onclick = () => askGameAction("draw");
 document.querySelector("#resign").onclick = () => askGameAction("resign");
 playAgain.onclick = () => gameResult.showModal();
 document.querySelector("#review-game").onclick = () => gameResult.close();
+document.querySelector("#analyze-game").onclick = () => {
+  if (!line) return;
+  gameResult.close();
+  cancelBot();
+  stopClocks();
+  clockState = null;
+  activeMatch = null;
+  human = null;
+  playAgain.hidden = true;
+  gameActions.hidden = true;
+  document.querySelector('[data-formation="analysis"]').hidden = false;
+  preview.classList.remove("bot-game");
+  document.querySelector("#preview-title").textContent = "Analysis Board";
+  document.title = "Analysis";
+  renderMoves();
+  refreshLine();
+};
 document.querySelector("#choose-bot").onclick = () => {
   gameResult.close();
   preview.close();

@@ -693,14 +693,75 @@ body:has(#preview.analysis[open]) { overflow: hidden }
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     gap: 6px;
+    padding: max(6px, env(safe-area-inset-top)) 6px max(6px, env(safe-area-inset-bottom));
   }
   .analysis .board-frame { width: min(100%, max(192px, 100dvh - 260px)) }
-  .bot-game .board-frame {
-    width: min(100%, max(192px, 100dvh - 300px));
-    margin-block: var(--player-row);
-  }
   .evaluating .preview-controls { margin-left: -16px }
   .analysis .preview-controls { grid-area: 2 / 1; height: 100% }
+  /* Lichess-style mobile portrait layout for Play vs Computer: large board, clocks, compact bottom bar. */
+  #preview.bot-game[open] {
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: center;
+  }
+  #preview.bot-game .preview-controls { display: contents }
+  #preview.bot-game .row {
+    grid-row: 1;
+    padding: 2px 4px 2px 8px;
+    border-bottom: 0;
+  }
+  #preview.bot-game .session {
+    grid-row: 2;
+    padding: 0 8px 2px;
+    border-bottom: 0;
+    font-size: 13px;
+  }
+  #preview.bot-game .board-frame {
+    grid-area: 3 / 1;
+    width: min(100%, max(192px, 100dvh - 186px));
+    margin-block: var(--player-row);
+  }
+  #preview.bot-game .clock { left: 0 }
+  #preview.bot-game .notation {
+    grid-row: 4;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    min-height: 0;
+    padding: 6px 2px 0;
+    border-top: 1px solid var(--line);
+  }
+  #preview.bot-game .columns,
+  #preview.bot-game #moves { display: none }
+  #preview.bot-game #game-actions:not([hidden]) {
+    display: flex;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+  }
+  #preview.bot-game #game-actions button {
+    padding: 8px 10px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  #preview.bot-game #play-again:not([hidden]) {
+    margin: 0;
+    padding: 8px 12px;
+    min-height: 36px;
+    font-size: 13px;
+  }
+  #preview.bot-game .navigation {
+    margin-left: auto;
+    display: flex;
+    gap: 4px;
+    padding: 0;
+    border: 0;
+  }
+  #preview.bot-game .navigation button {
+    min-width: 38px;
+    padding: 9px 10px;
+    background: #232934;
+  }
 }
 /* Keep the move list scrollable independently of the controls. */
 @container (height < 520px) {
@@ -810,10 +871,23 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
   padding: min(24px, 5.4vw, 10dvh) min(30px, 6.8vw, 13dvh);
   transform: translate(-50%, -50%);
   border-radius: 24px;
-  background: radial-gradient(120% 140% at 50% 0%, #1d1710cc, #0b0a09e6 68%, #070708f2);
-  box-shadow: 0 24px 64px #000000cc, 0 0 36px #f5b93824, inset 0 1px 0 #ffe79926;
+  box-shadow: 0 24px 64px #000000cc, 0 0 36px #f5b93824;
+  /* Rasterize once; the unveil and rim only move composited layers. */
+  will-change: transform, opacity;
+  isolation: isolate;
+}
+/* Opaque plaque face covers the rim except for a thin bezel, avoiding per-frame mask repaints. */
+.intro-logo::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 22.5px;
+  background: radial-gradient(120% 140% at 50% 0%, #1d1710, #0b0a09 68%, #070708);
+  box-shadow: inset 0 1px 0 #ffe79926;
 }
 .intro-logo img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
@@ -821,12 +895,10 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
 .intro-rim {
   position: absolute;
   inset: 0;
-  padding: 1.5px;
   border-radius: inherit;
   overflow: hidden;
   background: #f5c05038;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
+  transform: translateZ(0);
 }
 @media (prefers-reduced-motion: no-preference) {
   #intro.animated:not(.loading) .intro-logo { opacity: 0 }
@@ -841,6 +913,7 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
     background: repeating-conic-gradient(from -65deg,
       transparent 0deg, #ff9a0033 30deg, #ffae16 76deg, #ffda58 98deg,
       #fffbd2 110deg, #ffcd44 115deg, transparent 132deg 180deg);
+    will-change: transform;
     animation: rim-spin 2.2s linear infinite;
   }
   .arrived main { animation: enter .65s ease-out both }

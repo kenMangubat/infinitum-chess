@@ -37,7 +37,7 @@
   const tau = Math.PI * 2;
   const random = Math.random;
   const compact = Math.min(innerWidth, innerHeight) <= 600;
-  const sparks = Array.from({ length: compact ? 540 : 1100 }, () => {
+  const sparks = Array.from({ length: compact ? 320 : 1100 }, () => {
     const latitude = random() * 2 - 1;
     const depth = random();
     return {
@@ -54,7 +54,8 @@
 
   let frame, width, height, scale;
   function resize() {
-    const density = Math.min(devicePixelRatio, compact ? 1.25 : 1.5);
+    // Phones fill-rate limit on full-screen additive gradients, so keep the canvas at CSS resolution.
+    const density = Math.min(devicePixelRatio, compact ? 1 : 1.5);
     const w = Math.round(canvas.clientWidth * density);
     const h = Math.round(canvas.clientHeight * density);
     if (width && canvas.width === w && canvas.height === h) return;
@@ -114,7 +115,9 @@
       ctx.restore();
     }
 
-    const brightness = smooth(t * 3) * (1 - smooth(burst));
+    // Shorter burst on phones so the canvas stops before the logo unveil peaks.
+    const fade = compact ? burst * 1.6 : burst;
+    const brightness = smooth(t * 3) * (1 - smooth(fade));
     for (const p of sparks) {
       const phase = p.angle + t * p.speed + collapse * 2;
       const z = Math.sin(phase) * p.ring;
@@ -135,7 +138,7 @@
     ctx.scale(1, .026 + pulse * .06);
     glow(340 + pulse * 380, [[0,"#fffdda"], [.25,"#ffc04770"], [1,"#ffa02200"]]);
     ctx.restore();
-    if (burst < 1) frame = requestAnimationFrame(draw);
+    if (fade < 1) frame = requestAnimationFrame(draw);
   }
 
   intro.classList.add("animated");

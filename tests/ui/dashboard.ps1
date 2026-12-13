@@ -84,7 +84,7 @@ if (!$ui.Contains('variations?.slice(0, options.lines)') -or
 if (!$ui.Contains('flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openBoard()')) {
     throw "Analysis must open White-side up independently of the bot setup"
 }
-foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign", "game-result", "play-again", "rematch", "choose-bot", "review-game") {
+foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign", "game-result", "play-again", "rematch", "analyze-game", "choose-bot", "review-game") {
     if (!$html.Contains('id="' + $id + '"') -or !$ui.Contains('querySelector("#' + $id + '")')) {
         throw "Missing game control $id"
     }
@@ -162,8 +162,12 @@ if ($ui -notmatch '(?s)function moveOptions\(from, to\).*move\.castle && move\.r
     !$ui.Contains('if (move.castle) targets.add(move.rookFrom);')) {
     throw "Expected castling onto the friendly rook square to highlight and resolve"
 }
-if (!$ui.Contains('if (human && line.current.result?.includes("Checkmate")) showGameResult("Checkmate");')) {
-    throw "Expected checkmate in a computer game to open the game result dialog"
+if (!$ui.Contains('if (human && line.current.result) showGameResult(')) {
+    throw "Expected computer game endings to open the game result dialog"
+}
+if ($css -notmatch '(?s)#preview\.bot-game #moves \{ display: none \}' -or
+    !$html.Contains('viewport-fit=cover')) {
+    throw "Expected Lichess-style mobile portrait Play view with iOS safe-area support"
 }
 if ($ui -notmatch '(?s)querySelector\("#choose-bot"\)\.onclick = \(\) => \{\s*gameResult\.close\(\);\s*preview\.close\(\);\s*setup\.showModal\(\);') {
     throw "Expected Choose another bot to close the finished game before opening setup"

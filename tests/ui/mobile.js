@@ -45,7 +45,8 @@ async function layouts(page, mode) {
       })) issues.push("piece count, image or size");
       if (rect(select(".board-settings")).bottom > rect(select('[data-square="19"]')).top + 1)
         issues.push("gear overlaps the board");
-      if (mode !== "settings" && rect(select("#moves")).height < 30) issues.push("move list too small");
+      const compactPlay = mode === "play" && (innerHeight >= innerWidth || innerWidth <= 459);
+      if (mode !== "settings" && !compactPlay && rect(select("#moves")).height < 30) issues.push("move list too small");
       if (mode === "play") {
         for (const clock of all(".clock")) {
           const box = rect(clock);
@@ -197,9 +198,10 @@ async function test(browser) {
   await tap("#keep-playing");
   await tap("#offer-draw");
   await tap("#confirm-action");
-  await page.waitForSelector("#game-actions", { state: "hidden" });
+  await page.waitForSelector("#game-result[open]");
   await expectSound("game_end");
-  assert.equal(await page.locator("#game-result[open]").count(), 0);
+  assert.equal(await page.locator("#result-title").textContent(), "Draw");
+  await tap("#review-game");
   await tap(close);
   await tap("[data-open=setup]");
   await tap('[data-formation="play"]');
@@ -286,6 +288,10 @@ async function test(browser) {
   assert.match(await page.locator("#result-summary").textContent(), /Checkmate · Focused bot/);
   await tap("#review-game");
   assert.equal(await page.locator("#play-again").isVisible(), true);
+  await tap("#play-again");
+  await tap("#analyze-game");
+  await page.waitForSelector("#analysis-engine:not([hidden])");
+  assert.equal(await page.locator("#preview-title").textContent(), "Analysis Board");
   await tap(close);
   await page.waitForSelector("[data-open=analysis]");
   assert.deepEqual(errors, []);
