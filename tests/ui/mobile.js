@@ -112,6 +112,21 @@ async function test(browser) {
   await page.waitForSelector(".board-arrows polygon");
   await tap("#engine-toggle");
   await page.waitForSelector(".board-arrows polygon", { state: "detached" });
+
+  // Continue from e5 through Ne8, Ne2, Ng7, O-O, Nf5, Bb4 on the flipped board.
+  const square = n => '[data-square="' + n + '"]';
+  for (const n of [3,24,96,84,24,36,95,96]) await tap(square(n));
+  await tap('#choices button:has-text("Castle")');
+  for (const n of [36,55,83,61,55]) await tap(square(n));
+  assert.equal(await page.locator(square(76) + ".capture").count(), 1);
+  await tap(square(74) + ".target");
+  assert.equal(await page.locator("#choice[open]").count(), 0);
+  assert.equal(await page.locator(square(74)).getAttribute("data-piece"), "n");
+  assert.equal(await page.locator(square(84)).getAttribute("data-piece"), "N");
+  assert.equal(await page.locator(square(85)).getAttribute("data-piece"), "W");
+  assert.equal(await page.locator("#moves [aria-current]").textContent(), "Ne3");
+  await expectSound("move_self");
+
   await tap(".board-settings summary");
   await tap('[data-formation="analysis"]');
   await page.waitForSelector("#reset-warning");
@@ -120,7 +135,6 @@ async function test(browser) {
   await tap("#use-formation");
   assert.equal(await page.locator("[data-piece]").count(), 28);
   assert.equal(await page.locator("#moves button").count(), 0);
-  const square = n => '[data-square="' + n + '"]';
   for (const n of [23,43,87,77,43,53,82,52]) await tap(square(n));
   assert.equal(await page.locator("#moves .turn-row").first().locator("button").getAttribute("aria-label"), "1. Black d6");
   await tap(square(53));
@@ -131,21 +145,21 @@ async function test(browser) {
   await tap("[data-step=previous]");
   assert.equal(await page.locator(square(52)).getAttribute("data-piece"), "P");
 
-  // Exercise the actual choice dialog on a square shared by two projections.
+  // Landing on an empty square in the opponent's Magic Square must not capture their piece.
   await page.evaluate(() => {
     const pos = initialPosition({ first: "Black" });
     const cells = pos.cells.replace(/[a-z]/gi, ".").split("");
-    Object.assign(cells, { 5:"k", 44:"r", 84:"B", 85:"N", 95:"K" });
+    Object.assign(cells, { 5:"k", 31:"b", 74:"N", 85:"W", 95:"K" });
     line = new AnalysisLine({ ...pos, cells: cells.join("") });
     renderMoves();
     refreshLine();
   });
-  await tap(square(44));
-  await tap(square(74) + ".capture");
-  await tap('#choices button:has-text("Knight on f2")');
-  assert.equal(await page.locator(square(85)).getAttribute("data-piece"), null);
-  assert.equal(await page.locator(square(84)).getAttribute("data-piece"), "B");
-  assert.match(await page.locator("#moves [aria-current]").textContent(), /Rxe3@f2/);
+  await tap(square(31));
+  await tap(square(75) + ".target");
+  assert.equal(await page.locator(square(85)).getAttribute("data-piece"), "W");
+  assert.equal(await page.locator(square(74)).getAttribute("data-piece"), "N");
+  assert.equal(await page.locator(square(75)).getAttribute("data-piece"), "b");
+  assert.match(await page.locator("#moves [aria-current]").textContent(), /^Bf3$/);
   // Play real legal moves through the UI, including competing cues.
   for (const [pieces, from, to, option, sound] of [
     [{ e4:"P", f5:"p" }, "e4", "f5", "", "capture"],
@@ -171,7 +185,8 @@ async function test(browser) {
   // Clicking the King then the friendly Rook directly executes castling.
   await page.evaluate(() => {
     const cells = diagram.replace(/[a-z]/gi, ".").split("");
-    Object.assign(cells, { 2:"k", 92:"R", 95:"K", 97:"R" });
+    // Keep the Black King off both Rook files so castling does not give check.
+    Object.assign(cells, { 3:"k", 92:"R", 95:"K", 97:"R" });
     line = new AnalysisLine({ ...initialPosition(), cells: cells.join("") });
     renderMoves();
     refreshLine();
@@ -210,8 +225,16 @@ async function test(browser) {
   await page.selectOption("#first-move", "Black");
   await tap("#include-wizards");
   await tap("#use-formation");
+  // Compact bot play hides notation in portrait. Verify the move on the
+  // board first and then read its notation in landscape.
+  const waitForBlackMove = async () => {
+    await page.waitForSelector('[data-clock="White"].active');
+    await page.setViewportSize({ width: 640, height: 360 });
+    await page.waitForSelector('#moves button[aria-label^="1. Black"]');
+    await rotate();
+  };
   await tap("#bot-start");
-  await page.waitForSelector('#moves button[aria-label^="1. Black"]');
+  await waitForBlackMove();
   assert.equal(await page.locator("[data-piece]").count(), 28);
   await page.waitForSelector('[data-clock="White"].active');
 
@@ -239,7 +262,7 @@ async function test(browser) {
   // Rematch keeps the original match settings intact.
   await tap("#play-again");
   await tap("#rematch");
-  await page.waitForSelector('#moves button[aria-label^="1. Black"]');
+  await waitForBlackMove();
   assert.match(await page.locator("#preview-title").textContent(), /Club/);
   assert.equal(await page.locator('[data-clock="White"] .clock-player').textContent(), "You");
   assert.equal(await page.locator("[data-piece]").count(), 28);

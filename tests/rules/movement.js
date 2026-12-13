@@ -15,7 +15,8 @@ assert.equal([...diagram].filter(p => /[a-z]/i.test(p)).length, 30);
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("#", ".") }));
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("k", ".") }));
 
-// Opening move trees cross-checked by an independent geometry and attack scan.
+// Attacks on empty cluster squares no longer exclude a King on a different square.
+// At depth three this restores 8 lines with Wizards and 16 without.
 function perft(position, depth) {
   const moves = legalMoves(position);
   if (depth === 1) return moves.length;
@@ -30,7 +31,7 @@ for (const first of ["White", "Black"]) {
     assert.equal(start.cells[at("e9")], ".");
     assert.equal([...start.cells].filter(p => /[A-Z]/i.test(p)).length, wizards ? 30 : 28);
     assert.deepEqual([1, 2, 3].map(depth => perft(start, depth)),
-      wizards ? [41, 1677, 76185] : [33, 1087, 39409]);
+      wizards ? [41, 1677, 76193] : [33, 1087, 39425]);
   }
 }
 for (let i = 0; i < 100; ++i) {
@@ -140,7 +141,7 @@ assert.ok(has(fixture({ f2: "W" }), "f2", "e7"));
 assert.ok(!has(fixture({ f2: "P" }), "f2", "e4"));
 assert.ok(has(fixture({ f1: ".", f2: "K", a5: "R" }), "f2", "d4"));
 
-// Own-cluster projection, blocking, king vulnerability, and opponent-cluster exclusion.
+// Own-cluster mobility only: no remote/projected captures or projected king vulnerability.
 game = fixture({ f2:"B", a5:"R" });
 assert.equal(game.choices(at("f2"), at("c4"))[0].virtual, true); // From e2, opposite color.
 assert.ok(!has(fixture({ f2:"B", e2:"N", e3:"P" }), "f2", "c4"));
@@ -148,43 +149,59 @@ assert.ok(!has(fixture({ f2:"B", d3:"p", e3:"P" }), "f2", "c4")); // Physical bl
 assert.ok(!has(fixture({ f9:"N", a5:"R" }), "f9", "c7"));         // White cannot use Black's Magic Squares
 assert.ok(!has(fixture({ e9:"B", a5:"R" }), "e9", "h7"));         // White cannot use Black's Magic Squares
 assert.ok(!fixture({ f1:".", f2:"K", e6:"r", e3:"P" }).inCheck);
-game = fixture({ f1:".", f2:"K", e6:"r", a5:"R" });
-assert.ok(game.inCheck); // Only the projection is attacked.
-assert.ok(!has(game, "a5", "a6") && has(game, "a5", "e5"));
-assert.ok(!fixture({ f1:".", f9:"K", e5:"r" }).inCheck); // White King on Black's Magic Square does not project vulnerability
-assert.ok(!has(fixture({ f1:".", e10:"K", f10:".", a5:"k", f9:"w" }), "e10", "e9")); // King cannot take a projected Wizard.
-assert.ok(!has(fixture({ f1:".", f2:"K", e6:"r" }, "Black"), "e6", "e3")); // No King capture.
-assert.ok(!fixture({ f1:".", d4:"K", f2:"p", a6:"R" }).inCheck); // Pawns never project.
-game = fixture({ e2:"B", f2:"N", e6:"r" }, "Black", { quiet: 31 });
-const captures = game.choices(at("e6"), at("e3"));
-assert.equal(captures.length, 2);
-assert.ok(captures.every(m => m.capture && !m.virtual));
-assert.equal(new Set(captures.map(core.encode)).size, 2);
-assert.equal(game.record(at("e6"), at("e3")), false); // Must choose the real victim.
-for (const square of ["f2","e2"]) {
-  const other = square === "f2" ? "e2" : "f2";
-  const prior = game.current;
-  assert.ok(game.record(at("e6"), at("e3"), "", at(square)));
-  assert.equal(game.current.cells[at("e3")], "r");
-  assert.equal(game.current.cells[at(square)], ".");
-  assert.equal(game.current.cells[at(other)], prior.cells[at(other)]);
-  assert.equal(game.current.quiet, 0);
-  assert.ok(game.current.notation.startsWith("Rxe3@" + square));
-  game.step("first");
-  assert.equal(game.current, prior);
+assert.ok(!fixture({ f1:".", f2:"K", e6:"r", a5:"R" }).inCheck);  // Attacking empty e3 does not check K on f2
+assert.ok(!fixture({ f1:".", f9:"K", e5:"r", f10:".", j9:"k" }).inCheck); // Keep kings apart on Black's side
+// Black Bb7 moving to empty f3 cannot capture White's Wizard on f2 or Knight on e3.
+game = fixture({ f2:"W", e3:"N", b7:"b", f10:".", j9:"k" }, "Black");
+for (const target of ["c6", "d5", "e4", "f3", "g2", "h1"]) {
+  assert.equal(game.choices(at("b7"), at(target))[0].capture, null);
 }
-assert.equal(game.root.children.length, 2);
-game = fixture({ e2:"W", f2:"N", e6:"r" }, "Black");
-assert.ok(game.inCheck);
-assert.deepEqual(game.choices(at("e6"), at("e3")).map(m => m.capture), ["W"]); // Other choice leaves check.
-game = fixture({ f2:"W", e4:"p" }, "Black");
-assert.ok(!has(game, "e4", "e3")); // No straight advance into an enemy projection.
-play(game, "e4", "f3");
-assert.equal(game.current.cells[at("f2")], ".");
-assert.equal(game.current.cells[at("f3")], "p");
-assert.equal(game.current.cells.includes("W"), false);
-game = fixture({ f2:"P", e6:"r" }, "Black");
-assert.equal(game.choices(at("e6"), at("e3"))[0].capture, null);
+assert.ok(!has(game, "b7", "f2"));
+const bf3 = game.choices(at("b7"), at("f3"));
+assert.equal(bf3.length, 1);
+assert.equal(bf3[0].capture, null);
+assert.equal(bf3[0].captureAt, undefined);
+play(game, "b7", "f3");
+assert.equal(game.current.cells[at("f2")], "W");
+assert.equal(game.current.cells[at("e3")], "N");
+assert.equal(game.current.cells[at("f3")], "b");
+assert.equal(game.current.notation, "Bf3");
+// Reproduce 1. e5 Ne8 2. Ne2 Ng7 3. O-O Nf5 4. Bb4 from the reported game.
+game = new AnalysisLine();
+for (const move of [["e4","e5"], ["d10","e8"], ["g1","e2"], ["e8","g7"],
+  ["f1","g1","K2"], ["g7","f5"], ["d2","b4"]]) play(game, ...move);
+const knight = game.legal.filter(m => m.from === at("f5"));
+assert.deepEqual(knight.map(m => squareName(m.to)).sort(), ["d4","d6","e3","g3","g7","h4","h6"]);
+assert.deepEqual(knight.filter(m => m.capture).map(m => squareName(m.to)), ["g3"]);
+assert.ok(knight.every(m => !m.virtual && m.captureAt == null));
+const beforeKnight = game.current;
+for (const victim of ["e2","f2"]) assert.equal(game.record(at("f5"), at("e3"), "", at(victim)), false);
+play(game, "f5", "e3");
+assert.equal(game.current.notation, "Ne3");
+assert.equal(game.current.cells[at("e2")], "N");
+assert.equal(game.current.cells[at("f2")], "W");
+assert.equal(game.current.quiet, beforeKnight.quiet + 1);
+game.step("previous");
+assert.equal(game.current, beforeKnight);
+play(game, "f5", "g3");
+assert.equal(game.current.cells[at("g3")], "n");
+assert.equal(game.current.cells[at("f2")], "W");
+
+// Mirror the landing and verify an actual Wizard on the target can be taken.
+game = fixture({ f9:"w", e9:"n", f6:"N", f1:".", j2:"K" });
+play(game, "f6", "e8");
+assert.equal(game.current.cells[at("f9")], "w");
+assert.equal(game.current.cells[at("e9")], "n");
+game = fixture({ e3:"W", f5:"n", f10:".", j9:"k" }, "Black");
+play(game, "f5", "e3");
+assert.equal(game.current.cells[at("e3")], "n");
+assert.ok(!game.current.cells.includes("W"));
+
+// Keep the Black King out of the Wizard's f-file check while testing pawn movement.
+game = fixture({ f2:"W", e4:"p", f10:".", j9:"k" }, "Black");
+assert.ok(has(game, "e4", "e3"));
+assert.ok(!has(game, "e4", "f3"));
+// Occupied Magic Square can still be captured directly on its physical square.
 game = fixture({ f2:"W", e3:"P", e6:"r", f10:".", j9:"k" }, "Black");
 assert.deepEqual(game.choices(at("e6"), at("e3")).map(m => m.capture), ["P"]);
 assert.ok(!has(game, "e6", "e2"));
@@ -320,7 +337,10 @@ game = fixture({ f10: ".", e10: "k", f2: "R", d8: "R", f8: "R" }, "Black");
 assert.equal(game.inCheck, true);
 assert.match(game.current.result, /White wins · Checkmate/);
 
-assert.match(fixture({ f10: ".", c10: "k", e9: "Q" }, "Black").current.result, /Checkmate/);
+// White's Queen on e9 covers the escapes but cannot check c10 from Black's e8.
+game = fixture({ f10: ".", c10: "k", e9: "Q" }, "Black");
+assert.equal(game.inCheck, false);
+assert.match(game.current.result, /Draw · Stalemate/);
 game = fixture({ f10: ".", a9: "k", c8: "Q" }, "Black");
 assert.equal(game.inCheck, false);
 assert.match(game.current.result, /Draw · Stalemate/);

@@ -780,14 +780,11 @@ function chooseMove(options, animate = true) {
   if (options.length === 1) return commit(options[0], animate);
   const container = document.querySelector("#choices");
   container.replaceChildren();
-  const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight", W: "Wizard" };
-  const shared = options.some(m => m.captureAt != null && !m.enPassant);
-  document.querySelector("#choice-title").textContent = shared ? "Choose a piece to capture" :
-    options[0].promotion ? "Promote pawn" : "Choose king move";
+  const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
+  document.querySelector("#choice-title").textContent = options[0].promotion ? "Promote pawn" : "Choose king move";
   for (const move of options) {
     const button = document.createElement("button");
-    button.textContent = shared ? names[move.capture.toUpperCase()] + " on " + squareName(move.captureAt) :
-      move.promotion ? names[move.promotion] :
+    button.textContent = move.promotion ? names[move.promotion] :
       (move.castle ? "Castle" : "King move") + " · " + moveNotation(move, line.legal);
     button.onclick = () => {
       choice.close();

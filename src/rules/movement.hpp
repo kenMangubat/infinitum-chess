@@ -19,7 +19,7 @@ constexpr int to(Move m) { return (m >> 8) & 255; }
 constexpr int option(Move m) { return (m >> 16) & 255; }
 constexpr bool castle(Move m) { return option(m) >= 5; }
 constexpr bool promotion(Move m) { return option(m) && !castle(m); }
-// Bits 25..31 encode a captured square + 1 for projected and en passant captures.
+// Only en passant needs a separate captured square (index + 1 in bits 25..31).
 constexpr Move pack(int a, int b, int opt = 0, bool projected = false, int removed = -1) {
     return a | (b << 8) | (opt << 16) | (int(projected) << 24) | (Move(removed + 1) << 25);
 }
@@ -121,7 +121,7 @@ inline bool hasInterception(const Position& p) {
     return false;
 }
 
-// Copy-on-move restores all rights and remote captures on return to a parent.
+// Copy-on-move restores all rights and captures on return to a parent.
 inline Position play(const Position& p, Move m) {
     Position q = p;
     int a = from(m), b = to(m);
@@ -177,7 +177,7 @@ inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit
                 break;
             }
             if (cluster[j] == enemy) {
-                for (int z : zone[cluster[j]]) {
+                for (int z : zone[enemy]) {
                     char piece = p.cells[z];
                     if (ours(piece, enemy) && kind(piece) != 'P' && attacks(kind(piece), d, j == first, enemy) && visit(z, true)) return true;
                 }
@@ -189,15 +189,7 @@ inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit
 }
 
 inline bool checked(const Position& p, int side) {
-    auto attacked = [&](int sq) {
-        return visitAttackers(p, sq, side ^ 1, [](int, bool) { return true; });
-    };
-    int king = p.king[side];
-    if (attacked(king)) return true;
-    if (cluster[king] == side)
-        for (int z : zone[cluster[king]])
-            if (p.cells[z] == '.' && attacked(z)) return true;
-    return false;
+    return visitAttackers(p, p.king[side], side ^ 1, [](int, bool) { return true; });
 }
 inline bool allowedVictim(char k, char victim, int side) {
     return !ours(victim, side) && kind(victim) != 'K' && !(k == 'K' && kind(victim) == 'W');
@@ -206,8 +198,8 @@ inline bool promotes(char k, int b, int side) {
     return k == 'P' && next[b][side ? 2 : 3] < 0;
 }
 
-// Up to eight extra origins across both clusters. An origin has < 36
-// targets plus at most four extra capture choices across both clusters.
+// At most four extra origins in the moving side's cluster, each with
+// fewer than 36 targets. Reserve space for promotion choices and castling.
 constexpr int capacity = 100 * 40 + 2;
 struct Moves {
     int count;
@@ -240,21 +232,8 @@ inline void addCastles(const Position& p, Moves& moves) {
     }
 }
 
-// A landing on a hostile projection captures exactly one real occupant.
-// Friendly projections do not block travel. Only physical pieces stop rays.
-template<class Visit>
-inline bool projectedVictims(const Position& p, int b, int side, Visit visit) {
-    if (cluster[b] != (side ^ 1)) return false;
-    bool any = false;
-    for (int z : zone[cluster[b]]) {
-        char pc = p.cells[z];
-        if (!ours(pc, side ^ 1) || kind(pc) == 'P') continue;
-        any = true;
-        visit(z);
-    }
-    return any;
-}
-
+// Magic Squares grant extra move/attack origins to their owner's non-pawns only.
+// Captures always require attacking the target's physical square (except en passant).
 template<class Add>
 inline void destinations(const Position& p, int side, int a, char k, Add add) {
     if (k == 'P') {
@@ -263,7 +242,7 @@ inline void destinations(const Position& p, int side, int a, char k, Add add) {
         int b = a;
         for (int step = 0; step < limit; ++step) {
             b = next[b][forward];
-            if (b < 0 || p.cells[b] != '.' || projectedVictims(p, b, side, [](int) {})) break;
+            if (b < 0 || p.cells[b] != '.') break;
             add(b, false, b);
         }
         for (int dx = 0; dx <= 1; ++dx) {
@@ -272,7 +251,6 @@ inline void destinations(const Position& p, int side, int a, char k, Add add) {
             if (b < 0) continue;
             if (p.cells[b] != '.') add(b, false, b);
             else if (canIntercept(p, side, b)) add(b, false, p.epPawn);
-            else projectedVictims(p, b, side, [&](int z) { add(b, false, z); });
         }
         return;
     }
@@ -282,16 +260,14 @@ inline void destinations(const Position& p, int side, int a, char k, Add add) {
         int end = k == 'N' ? 16 : k == 'R' ? 4 : 8;
         for (int d = start; d < end; ++d) {
             for (int b = next[origin][d]; b >= 0; b = next[b][d]) {
-                if (p.cells[b] != '.' ||
-                    !projectedVictims(p, b, side, [&](int z) { add(b, indirect, z); }))
-                    add(b, indirect, b);
+                add(b, indirect, b);
                 if (p.cells[b] != '.' || k == 'K' || k == 'N') break;
             }
         }
     };
     project(a);
     if (cluster[a] == side)
-        for (int z : zone[cluster[a]]) if (p.cells[z] == '.') project(z);
+        for (int z : zone[side]) if (p.cells[z] == '.') project(z);
 }
 inline bool legalAfter(const Position& child) { return !checked(child, child.side ^ 1); }
 
@@ -301,7 +277,7 @@ template<bool tacticalOnly = false, bool existenceOnly = false>
 inline bool generate(const Position& p, Moves& moves) {
     moves.count = 0;
     if (!tacticalOnly && !existenceOnly) addCastles(p, moves);
-    Byte seen[squares] = {}, remote[squares] = {};
+    Byte seen[squares] = {};
     for (int word = 0; word < 2; ++word) {
         Key occupied = p.occupied[p.side][word];
         while (occupied) {
@@ -313,17 +289,9 @@ inline bool generate(const Position& p, Moves& moves) {
                 bool promote = promotes(k, b, p.side);
                 if (tacticalOnly && !promote && victim == '.') return;
                 if (!allowedVictim(k, victim, p.side)) return;
-                // Each destination can refer to several different pieces.
                 // Keep the direct route when it duplicates an indirect route.
-                if (seen[b] != a + 1) {
-                    seen[b] = a + 1;
-                    remote[b] = 0;
-                } else if (victimAt == b) return;
-                if (victimAt != b) {
-                    int mask = 1 << ((victimAt / 10 % 2) * 2 + victimAt % 2);
-                    if (remote[b] & mask) return;
-                    remote[b] |= mask;
-                }
+                if (seen[b] == a + 1) return;
+                seen[b] = a + 1;
                 int removed = victimAt == b ? -1 : victimAt;
                 if (promote) {
                     for (int i = 1; i <= 4; ++i) moves.add(pack(a, b, i, projected, removed));

@@ -277,8 +277,8 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 #play-again { color: #f5c050; font-size: 14px; min-height: 40px; margin: 0 8px }
 #play-again svg { width: 18px; height: 18px }
 @media (max-height: 320px) {
-  #game-result { max-height: calc(100dvh - 12px); padding-block: 12px 6px }
-  .result-options { margin-top: 12px; gap: 4px }
+  #game-result { max-height: calc(100dvh - 12px); padding-block: 8px 4px }
+  .result-options { margin-top: 8px; gap: 3px }
   .result-options button { padding-block: 6px; min-height: 40px }
 }
 #preview.bot-game .preview-controls { overflow-y: auto }

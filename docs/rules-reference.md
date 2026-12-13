@@ -157,13 +157,16 @@ Chess Infinitum contains two special 2×2 areas.
 
 ### 7.1. Projection and blocking
 
-A player's King, Queen, Rook, Bishop, Knight or Wizard in **their own** Magic Square cluster (`e2, f2, e3, f3` for White; `e8, f8, e9, f9` for Black) can move and attack from its physical square and each physically empty square in that cluster. An opponent's piece inside your Magic Squares cannot use or project through them (it only occupies its physical square and blocks your projections from that square). Pawns never project. Any physical occupant blocks projection from its square and stops sliding rays. Knights jump normally. The physical source continues to block rays until the move is made. Extra origins never chain.
+White owns e2, f2, e3 and f3. Black owns e8, f8, e9 and f9. A King, Queen, Rook, Bishop, Knight or Wizard on its own side's Magic Squares can move and attack from its physical square and each physically empty square in that cluster. On the opponent's Magic Squares, a piece retains only its ordinary movement. Pawns never project. Any physical occupant blocks projection from its square and stops sliding rays. Knights jump normally. The physical source continues to block rays until the move is made. Extra origins never chain.
 
 ### 7.2. Captures and checks
 
-A physically occupied destination is resolved against its actual occupant. An empty destination with enemy projections requires the mover to capture one eligible enemy there. The attacker lands on that destination and removes the selected piece from its physical square. For example, a rook attacking e3 can choose between eligible victims on e2 and f2. Only a physical occupant stops a ray passing through the cluster.
+A Magic Square grants extra starting points for movement. The piece itself remains on one square. To capture it, the attacker must reach that square. En passant remains a separate pawn rule.
 
-A King is in check if any of its physical or projected squares is attacked. Every move is checked after all relocations and removals. Moving a blocker can create a new projection and expose a King.
+- A Black Bishop on b7 can follow c6–d5–e4–f3–g2–h1 until blocked. Moving to an empty f3 leaves a White Wizard on f2 untouched.
+- After `1. e5 Ne8 2. Ne2 Ng7 3. O-O Nf5 4. Bb4`, Black can play `Ne3`. White's Knight stays on e2 and the Wizard stays on f2. Black can also play `Nxg3` because a White pawn occupies g3.
+
+A King is in check only if its physical square is attacked (directly or via an enemy piece attacking from the enemy's own Magic Squares). Every move is checked after all relocations and removals. Moving a blocker can create a new projection and expose a King.
 
 ### 7.3. Starting example
 
@@ -194,7 +197,7 @@ White advances toward rank 10 and Black toward rank 1. Every traversed square mu
 | d3, g3 | d8, g8 | 1 or 2 |
 | e4, f4 | e7, f7 | 1 |
 
-Later advances are one square. Captures go one square diagonally forward. Enemy projections can be captured diagonally and block a straight advance. Pawns occupy their actual square only.
+Later advances are one square. Captures go one square diagonally forward onto a physically occupied square (or en passant). Pawns occupy their actual square only and never project.
 
 After a two- or three-square opening advance, an adjacent pawn can immediately capture onto a crossed square one diagonal step forward. Remove the advancing pawn from its landing square. After c2–c5, Black can play d4×c3 or d5×c4 if the corresponding pawn is present and the move is safe. After c9–c6, White can play d7×c8 or d6×c7. Any intervening move ends the right.
 
@@ -219,7 +222,7 @@ The project uses checkmate. The side to move loses if its King is in check and i
 
 ## 12. Draw Conditions
 
-The app adjudicates stalemate, threefold repetition, 100 quiet plies, bare Kings and agreement. A single Bishop or Knight can mate through a Magic Square, so neither is an automatic draw. With Black’s King on c10, White can mate with Kb8 and Bd10–e9 or Ka9 and Ng10–e9.
+The app adjudicates stalemate, threefold repetition, 100 quiet plies, bare Kings and agreement. A single Bishop or Knight can mate using its own Magic Squares. With Black’s King on c1, White can mate with Kb3 and Bd1–e2 or Ka2 and Ng1–e2.
 
 The exact thresholds and conditions are not yet verified.
 
@@ -320,11 +323,11 @@ The [inventor's published patent abstract](https://patents.google.com/patent/PH1
 | First move | White always started. Notation assumed White on odd plies. | White, Black or random starter. Black-first notation begins with 1... |
 | Castling | Five historical configurations. | Two legal configurations with ordinary King moves still selectable. |
 | Pawns | Single pushes only, no first-move history or en passant. Promotion already matched. | Staggered initial strides, mirrored immediate interceptions, preserved promotion. |
-| Projection | Friendly cluster only, including pawns. Empty origins already respected blockers. | Own Magic Square cluster only (`e2,f2,e3,f3` for White; `e8,f8,e9,f9` for Black), non-pawns only; opponents cannot project through your Magic Squares. |
-| Captures and checks | Only the physical destination could be captured or checked. | One real victim per projected capture, projected King safety and Wizard immunity. |
+| Projection | Either color could gain extra origins on either cluster. | Only non-pawns on their own Magic Squares gain extra origins. |
+| Captures and checks | An attack on an empty Magic Square could capture or check a piece elsewhere in the cluster. | Only the occupied square counts for attacks on that piece. Kings still cannot capture Wizards. |
 | Draws | A single minor piece ended the game automatically. | Bare Kings only for insufficient material. |
-| History and engine | State keys omitted pawn rights. Evaluation and tactical search assumed captures happened on the destination. | Pawn rights, victim identity and remote material changes follow the move through search, undo and replay. |
-| Interface | No starter or Wizard controls, victim selector or distinct notation. | Both modes expose setup options. Ambiguous captures identify the actual victim square. |
+| History and engine | State keys omitted pawn rights. | Search, undo and replay preserve pawn rights and the square of a pawn removed en passant. |
+| Interface | A landing on an empty Magic Square could prompt for a victim. | Only promotion and a choice between a King move and castling need a move selector. |
 
 ## 15. Project Vision
 

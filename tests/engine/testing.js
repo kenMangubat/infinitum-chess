@@ -56,7 +56,7 @@ assert.equal(replies, 1);
 const start = initialPosition();
 const cells = start.cells.replace(/[a-z]/gi, ".").split("");
 cells[95] = "K";
-cells[86] = "w"; // g2 attacks f1 but leaves an escape. A Wizard on e2 now mates via f2.
+cells[86] = "w"; // g2 attacks f1 but leaves an escape.
 cells[5] = "k";
 const immune = new AnalysisLine({ ...start, cells: cells.join("") });
 assert.equal(immune.inCheck, true);
@@ -147,8 +147,7 @@ function orient(pieces, black) {
 }
 function testTactics() {
   const cases = [
-    // The old a9 king fixtures now also allow direct mates by entering
-    // the far cluster. Keep them and add forced projection-only positions.
+    // Reaching the opponent's cluster cannot grant a second mating attack.
     [{10:"k", 32:"R", 74:"W", 95:"K"}, "far cluster Wizard"],
     [{10:"k", 71:"R", 74:"R", 95:"K"}, "far cluster rook"],
     [{50:"k", 12:"R", 74:"W", 95:"K"}, "projected Wizard"],
@@ -169,7 +168,7 @@ function testTactics() {
       assert(answers.length > 0, label);
       if (label.startsWith("far cluster")) {
         assert(answers.some(m => m.virtual));
-        assert(answers.some(m => !m.virtual && m.to === (black ? 75 : 24)));
+        assert(!answers.some(m => m.to === (black ? 75 : 24)));
       }
       if (label.startsWith("projected")) assert(answers.every(m => m.virtual));
       if (label === "knight promotion") assert(answers.every(m => m.promotion === "N"));
@@ -181,7 +180,8 @@ function testTactics() {
       }
     }
   }
-  for (const pieces of [{2:"k", 21:"K", 3:"B"}, {2:"k", 10:"K", 6:"N"}]) {
+  // Only the friendly cluster enables these single-minor mating nets.
+  for (const pieces of [{92:"k", 71:"K", 93:"B"}, {92:"k", 80:"K", 96:"N"}]) {
     for (const black of [false,true]) {
       const game = orient(pieces, black);
       assert(!game.current.result);
@@ -195,15 +195,8 @@ function testTactics() {
     const next = core.apply(pos, m);
     return core.api.inCheck(Number(next.side === "Black")) && core.api.legal() === 0;
   });
-  // The old first three are now mates in one via the far cluster.
-  for (const [king, wizard] of [[2,74], [10,48], [19,33]]) {
-    for (const black of [false, true]) {
-      const game = orient({95:"K", [king]:"k", [wizard]:"W"}, black);
-      assert(mates(game.current));
-      assert.equal(prepareSearch(searchPosition(game)).api.iteration(1, 0), black ? -29999 : 29999);
-    }
-  }
-  for (const [king, wizard] of [[20,48], [49,32], [70,48], [39,42], [50,39], [50,48]]) {
+  // The first three positions need a second move without the opponent's extra origins.
+  for (const [king, wizard] of [[2,74], [10,48], [19,33], [20,48], [49,32], [70,48], [39,42], [50,39], [50,48]]) {
     for (const black of [false, true]) {
       const game = orient({95:"K", [king]:"k", [wizard]:"W"}, black);
       assert(!mates(game.current));
@@ -212,7 +205,7 @@ function testTactics() {
         const replies = core.moves(after);
         return replies.length && replies.every(r => mates(core.apply(after, r)));
       });
-      assert.equal(solutions.length, king === 50 && wizard === 48 ? 2 : 1);
+      assert.equal(solutions.length, 1);
       const { api } = prepareSearch(searchPosition(game));
       api.iteration(1, 0);
       api.iteration(2, 0);
@@ -371,13 +364,16 @@ async function testScheduling() {
 
 async function testAnalysis() {
   const search = new AnalysisEngine();
-  // Restrict only the probe roots so the worker must replay both remote
-  // victims and both interceptions, regardless of how it ranks quiet moves.
-  const shared = puzzle({95:"K", 5:"k", 44:"r", 84:"B", 85:"N"}, "Black");
+  // Force the worker to compare Ne3 with Nxg3 in the reported position,
+  // then verify the two genuine off-destination captures via en passant.
+  const knight = new AnalysisLine();
+  for (const move of [[64,54], [3,24], [96,84], [24,36], [95,96,"K2"], [36,55], [83,61]]) {
+    assert(knight.record(...move));
+  }
   const jumped = puzzle({95:"K", 5:"k", 82:"P", 53:"p", 63:"p"}, "White");
   assert(jumped.record(82, 52));
-  for (const game of [shared, jumped]) {
-    const legal = game.legal.filter(m => m.captureAt != null && (game === jumped || m.to === 74));
+  for (const game of [knight, jumped]) {
+    const legal = game.legal.filter(m => game === knight ? m.from === 55 && [74,76].includes(m.to) : m.enPassant);
     const expected = Array.from(legal, core.encode);
     assert.equal(new Set(expected).size, 2);
     const replies = [];
@@ -393,7 +389,14 @@ async function testAnalysis() {
         assert(legal.includes(v.move));
         const { from, to, captureAt } = v.move;
         assert(game.record(from, to, "", captureAt));
-        assert.equal(game.current.cells[captureAt], ".");
+        if (game === knight) {
+          assert.equal(captureAt, undefined);
+          assert.equal(game.current.cells[84], "N");
+          assert.equal(game.current.cells[85], "W");
+          assert.equal(game.current.notation, to === 74 ? "Ne3" : "Nxg3");
+        } else {
+          assert.equal(game.current.cells[captureAt], ".");
+        }
         assert.equal(game.current.notation, v.continuation[0]);
         assert.equal(game.current.moveCode, v.best);
         game.step("previous");
@@ -401,7 +404,7 @@ async function testAnalysis() {
     }
     search.cancel();
   }
-  console.log("Worker replay of projected captures and en passant passed");
+  console.log("Worker replay of Ne3, Nxg3 and en passant passed");
   const opening = new AnalysisLine();
   const reports = [], progress = [];
   const report = data => reports.push(data);

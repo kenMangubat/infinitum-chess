@@ -100,8 +100,7 @@ function moveNotation(move, legal = []) {
       else prefix += squareName(move.from);
     }
   }
-  const remote = move.captureAt == null || move.enPassant ? "" : "@" + squareName(move.captureAt);
-  return prefix + capture + dest + remote + (move.promotion ? "=" + move.promotion : "");
+  return prefix + capture + dest + (move.promotion ? "=" + move.promotion : "");
 }
 
 // Centralized Chess Infinitum move tree owning variations, snapshots, and adjudication.

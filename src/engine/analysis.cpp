@@ -239,9 +239,8 @@ int priority(const Position& p, Move m, Move hashMove, const Frame& f) {
     if (tactical(p, m)) {
         int gain = value(p.cells[capturedAt(m)]) + (promotion(m) ? value(promotions[option(m)]) : 0);
         int cost = value(p.cells[from(m)]);
-        // An exchange on a cluster can continue on a different square.
-        // Leave it to legal search instead of pruning on a single-square estimate.
-        if (cluster[to(m)] < 0 && gain < cost && cost != value('K') && recapture(play(p, m), to(m), 6) > gain)
+        // Recaptures target the landing square, including inside a Magic Square cluster.
+        if (gain < cost && cost != value('K') && recapture(play(p, m), to(m), 6) > gain)
             return -50000 + gain - cost;
         return 100000 + 32 * gain - cost;
     }

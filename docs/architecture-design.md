@@ -119,13 +119,13 @@ _(Note: Existing empty `css/`, `js/`, and `others/` folders are left untouched u
 
 The current [project rules and audit](rules-reference.md#14-verification-status-and-project-audit) describe the board, castling, pawn rights, Magic Squares and adjudication. The board array runs from rank 10 down to rank 1. Eight cut corners are encoded as `#`. The approved board image predates the change to f9 for the Black Wizard. Artwork is unchanged.
 
-A piece appears once on the board. The shared generator expands the eligible origins of that piece and the eligible victims on the target square. Real occupants stop rays and remove origins. Check detection covers the King’s real and projected squares. The engine and move tree use the same final-position legality test.
+A piece appears once on the board. The shared generator expands the eligible origins of a player's non-pawn pieces inside their own Magic Squares only. Real occupants stop rays and remove origins. Captures and check detection apply only to physical squares (except en passant). The engine and move tree use the same final-position legality test.
 
 ### 6.2. Move identity and notation
 
-A packed move stores source, destination, promotion or castle code, a projected-origin bit and an optional removed square plus one in bits 25–31. This last field separates a move’s landing square from the victim of a projection or en passant capture. JavaScript treats codes as unsigned 32-bit values. Victim identity is preserved in tree branches and worker results.
+A packed move stores source, destination, promotion or castle code, a projected-origin bit and an optional removed square plus one in bits 25–31 (used for en passant captures). JavaScript treats codes as unsigned 32-bit values.
 
-A King move and a kingside castle sharing `g1`/`g10` are distinct choices. The two internal castle IDs are `K2` (`K f1–g1, R h1–f1`) and `Q3` (`K f1–d1, R c1–e1`). They display as `O-O` and `O-O-O`. Selecting a King with castling rights highlights both the King's landing square (`g1`/`d1` or `g10`/`d10`) and the friendly Rook's square (`h1`/`c1` or `h10`/`c10`, which castles immediately on click or drag). A projected capture such as `Rxe3@f2` lands on e3 and removes the piece at f2. The picker identifies each legal victim by type and physical square. En passant uses the ordinary pawn-capture notation. A Black-first line starts with `1...` and White replies on move 2.
+A King move and a kingside castle sharing `g1`/`g10` are distinct choices. The two internal castle IDs are `K2` (`K f1–g1, R h1–f1`) and `Q3` (`K f1–d1, R c1–e1`). They display as `O-O` and `O-O-O`. Selecting a King with castling rights highlights both the King's landing square (`g1`/`d1` or `g10`/`d10`) and the friendly Rook's square (`h1`/`c1` or `h10`/`c10`, which castles immediately on click or drag). En passant uses the ordinary pawn-capture notation. A Black-first line starts with `1...` and White replies on move 2.
 
 ### 6.3. Engine (`src/engine/`)
 

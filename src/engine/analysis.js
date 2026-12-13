@@ -105,7 +105,7 @@ class AnalysisEngine {
     const wanted = Math.min(legal.size, Math.max(1, lines));
     const sign = position.side === "White" ? 1 : -1;
     const same = this.hints.get(line.node);
-    // The same two squares can encode different victims, promotions or castling.
+    // The same two squares can encode different promotions or a choice of King move and castle.
     const parent = this.hints.get(line.node.parent)?.find(h => h.best === position.moveCode);
     let hints = same || (parent && legal.has(parent.reply) ?
       [{ best: parent.reply, estimate: -parent.estimate }] : []);
