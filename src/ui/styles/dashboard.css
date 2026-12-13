@@ -859,6 +859,7 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
   border: none;
   border-radius: 0;
   overflow: hidden;
+  contain: layout style;
   background: #060709;
 }
 #intro::backdrop, #preview::backdrop { background: var(--bg); backdrop-filter: none }
@@ -869,11 +870,12 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
   left: 50%;
   width: min(380px, 86vw, 166dvh);
   padding: min(24px, 5.4vw, 10dvh) min(30px, 6.8vw, 13dvh);
-  transform: translate(-50%, -50%);
+  transform: translate3d(-50%, -50%, 0);
   border-radius: 24px;
-  box-shadow: 0 24px 64px #000000cc, 0 0 36px #f5b93824;
-  /* Rasterize once; the unveil and rim only move composited layers. */
+  box-shadow: 0 12px 32px #000000b8, 0 0 22px #f5b93822;
+  /* Rasterize once before reveal so unveil and rim only move GPU layers. */
   will-change: transform, opacity;
+  backface-visibility: hidden;
   isolation: isolate;
 }
 /* Opaque plaque face covers the rim except for a thin bezel, avoiding per-frame mask repaints. */
@@ -901,35 +903,42 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
   transform: translateZ(0);
 }
 @media (prefers-reduced-motion: no-preference) {
-  #intro.animated:not(.loading) .intro-logo { opacity: 0 }
-  #intro[open].loading .intro-logo { animation: unveil .72s both }
-  #intro[open].loading .intro-rim::before {
+  #intro.animated:not(.loading) .intro-logo {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(.86);
+  }
+  /* Pre-mount the conic rim while hidden so revealing the logo has zero texture-upload hitch. */
+  #intro.animated .intro-rim::before {
     content: "";
     position: absolute;
     width: 112%;
     aspect-ratio: 1;
     left: 50%;
     top: 50%;
+    transform: translate3d(-50%, -50%, 0);
     background: repeating-conic-gradient(from -65deg,
       transparent 0deg, #ff9a0033 30deg, #ffae16 76deg, #ffda58 98deg,
       #fffbd2 110deg, #ffcd44 115deg, transparent 132deg 180deg);
     will-change: transform;
+    backface-visibility: hidden;
+  }
+  #intro[open].loading .intro-logo { animation: unveil .85s cubic-bezier(.16, 1, .3, 1) both }
+  #intro[open].loading .intro-rim::before {
     animation: rim-spin 2.2s linear infinite;
   }
-  .arrived main { animation: enter .65s ease-out both }
-  .arrived .modes { animation: rise .65s 80ms ease-out both }
+  .arrived main { animation: enter .65s cubic-bezier(.16, 1, .3, 1) both }
+  .arrived .modes { animation: rise .65s 80ms cubic-bezier(.16, 1, .3, 1) both }
 }
 @keyframes rim-spin {
-  from { transform: translate(-50%, -50%) rotate(0turn) }
-  to { transform: translate(-50%, -50%) rotate(1turn) }
+  from { transform: translate3d(-50%, -50%, 0) rotate(0turn) }
+  to { transform: translate3d(-50%, -50%, 0) rotate(1turn) }
 }
 @keyframes unveil {
-  0% { opacity: 0; transform: translate(-50%, -50%) scale(.74) }
-  60% { opacity: 1; transform: translate(-50%, -50%) scale(1.035) }
-  100% { opacity: 1; transform: translate(-50%, -50%) scale(1) }
+  0% { opacity: 0; transform: translate3d(-50%, -50%, 0) scale(.86) }
+  100% { opacity: 1; transform: translate3d(-50%, -50%, 0) scale(1) }
 }
 @keyframes enter { from { opacity: 0 } to { opacity: 1 } }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(14px) scale(.98) }
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.98) }
   to { opacity: 1; transform: none }
 }

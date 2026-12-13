@@ -37,24 +37,48 @@
   const tau = Math.PI * 2;
   const random = Math.random;
   const compact = Math.min(innerWidth, innerHeight) <= 600;
-  const sparks = Array.from({ length: compact ? 320 : 1100 }, () => {
+  const orbitCount = compact ? 4 : 6;
+  const trailSteps = compact ? 10 : 20;
+  const sparkGroups = [["#ffb72b", []], ["#fff6ca", []]];
+  for (let i = 0; i < (compact ? 180 : 900); i++) {
     const latitude = random() * 2 - 1;
     const depth = random();
-    return {
+    sparkGroups[depth > .7 ? 1 : 0][1].push({
       angle: random() * tau, latitude, ring: Math.sqrt(1 - latitude ** 2),
-      depth, color: depth > .7 ? "#fff6ca" : "#ffb72b",
-      speed: .5 + random(), size: .35 + random() ** 4 * 1.65
-    };
-  });
-  const trail = Array.from({ length: 20 }, (_, i) => "rgba(255,183,57," + (i / 22) ** 3 + ")");
+      depth, speed: .5 + random(), size: .4 + random() ** 4 * 1.65
+    });
+  }
+  const trail = Array.from({ length: trailSteps }, (_, i) =>
+    "rgba(255,183,57," + (i / (trailSteps + 2)) ** 3 + ")"
+  );
+  const trailArc = 3.8 / trailSteps;
   const smooth = value => {
     const x = Math.min(1, Math.max(0, value));
     return x * x * (3 - 2 * x);
   };
 
+  // Pre-render radial glows once so each frame blits cached textures instead of allocating gradients.
+  function makeGlow(size, colors) {
+    const sprite = document.createElement("canvas");
+    sprite.width = sprite.height = size;
+    const gctx = sprite.getContext("2d");
+    const half = size / 2;
+    const gradient = gctx.createRadialGradient(half, half, 0, half, half, half);
+    for (const [offset, color] of colors) gradient.addColorStop(offset, color);
+    gctx.fillStyle = gradient;
+    gctx.fillRect(0, 0, size, size);
+    return sprite;
+  }
+  const ambientSprite = makeGlow(128, [[0,"#ff960055"], [.5,"#b75a001f"], [1,"#bf610000"]]);
+  const orbSprite = makeGlow(128, [[0,"#ffd24c99"], [.44,"#ff950038"], [.52,"#ffac2390"],
+    [.535,"#fff6a8"], [.55,"#ffac2370"], [1,"#ff840000"]]);
+  const headSprite = makeGlow(32, [[0,"#fff9cf"], [.22,"#ffb32e"], [1,"#ff970000"]]);
+  const coreSprite = makeGlow(96, [[0,"#fffce3"], [.2,"#ffd251bf"], [1,"#ff900000"]]);
+  const flareSprite = makeGlow(96, [[0,"#fffdda"], [.25,"#ffc04770"], [1,"#ffa02200"]]);
+
   let frame, width, height, scale;
   function resize() {
-    // Phones fill-rate limit on full-screen additive gradients, so keep the canvas at CSS resolution.
+    // Phones fill-rate limit on full-screen additive glows, so keep the canvas at CSS resolution.
     const density = Math.min(devicePixelRatio, compact ? 1 : 1.5);
     const w = Math.round(canvas.clientWidth * density);
     const h = Math.round(canvas.clientHeight * density);
@@ -67,11 +91,8 @@
     ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2);
   }
 
-  function glow(radius, colors) {
-    const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, radius);
-    for (const [offset, color] of colors) gradient.addColorStop(offset, color);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+  function blit(sprite, radius) {
+    ctx.drawImage(sprite, -radius, -radius, radius * 2, radius * 2);
   }
 
   // Rotating, tilted light trails wrap around the sphere.
@@ -84,13 +105,13 @@
     ctx.lineWidth = 1.5;
     for (let segment = 0; segment < trail.length; segment++) {
       ctx.beginPath();
-      const start = angle + segment * .19;
-      ctx.arc(0, 0, radius, start, start + .193);
+      const start = angle + segment * trailArc;
+      ctx.arc(0, 0, radius, start, start + trailArc + .004);
       ctx.strokeStyle = trail[segment];
       ctx.stroke();
     }
     ctx.translate(Math.cos(angle + 3.8) * radius, Math.sin(angle + 3.8) * radius);
-    glow(13, [[0,"#fff9cf"], [.22,"#ffb32e"], [1,"#ff970000"]]);
+    blit(headSprite, 13);
     ctx.restore();
   }
 
@@ -104,40 +125,46 @@
     ctx.clearRect(-width / 2, -height / 2, width, height);
     ctx.globalCompositeOperation = "lighter";
     ctx.globalAlpha = smooth(t * 2);
-    glow(440, [[0,"#ff960055"], [.5,"#b75a001f"], [1,"#bf610000"]]);
+    blit(ambientSprite, 440);
 
     if (radius > .1) {
       ctx.save();
       ctx.scale(radius / 112, radius / 112);
-      glow(210, [[0,"#ffd24c99"], [.44,"#ff950038"], [.52,"#ffac2390"],
-        [.535,"#fff6a8"], [.55,"#ffac2370"], [1,"#ff840000"]]);
-      for (let i = 0; i < 6; i++) orbit(i, t + collapse);
+      blit(orbSprite, 210);
+      for (let i = 0; i < orbitCount; i++) orbit(i, t + collapse);
       ctx.restore();
     }
 
-    // Shorter burst on phones so the canvas stops before the logo unveil peaks.
-    const fade = compact ? burst * 1.6 : burst;
+    // Shorter burst on phones so canvas work finishes cleanly as the logo unveils.
+    const fade = compact ? burst * 1.8 : burst;
     const brightness = smooth(t * 3) * (1 - smooth(fade));
-    for (const p of sparks) {
-      const phase = p.angle + t * p.speed + collapse * 2;
-      const z = Math.sin(phase) * p.ring;
-      const spread = (1 - gather) * 460 * p.depth + burst * 480 * p.speed;
-      const r = radius * (.93 + p.depth * .12);
-      const x = Math.cos(phase) * p.ring * r + Math.cos(p.angle + t) * spread;
-      const y = p.latitude * r + Math.sin(p.angle + t) * spread;
-      ctx.globalAlpha = (.6 + .4 * z) * brightness;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(x, y, p.size, p.size);
+    if (brightness > .005) {
+      for (const [color, list] of sparkGroups) {
+        ctx.fillStyle = color;
+        for (const p of list) {
+          const phase = p.angle + t * p.speed + collapse * 2;
+          const z = Math.sin(phase) * p.ring;
+          const spread = (1 - gather) * 460 * p.depth + burst * 480 * p.speed;
+          const r = radius * (.93 + p.depth * .12);
+          const x = Math.cos(phase) * p.ring * r + Math.cos(p.angle + t) * spread;
+          const y = p.latitude * r + Math.sin(p.angle + t) * spread;
+          ctx.globalAlpha = (.6 + .4 * z) * brightness;
+          ctx.fillRect(x, y, p.size, p.size);
+        }
+      }
     }
 
     // A narrow horizontal flare peaks as the orb releases the logo.
-    ctx.globalAlpha = smooth(t * 3) * (1 - smooth(burst * 2));
-    const pulse = Math.exp(-((release / .18) ** 2));
-    glow(42 + 60 * gather + 170 * pulse, [[0,"#fffce3"], [.2,"#ffd251bf"], [1,"#ff900000"]]);
-    ctx.save();
-    ctx.scale(1, .026 + pulse * .06);
-    glow(340 + pulse * 380, [[0,"#fffdda"], [.25,"#ffc04770"], [1,"#ffa02200"]]);
-    ctx.restore();
+    const flareAlpha = smooth(t * 3) * (1 - smooth(burst * 2));
+    if (flareAlpha > .005) {
+      ctx.globalAlpha = flareAlpha;
+      const pulse = Math.exp(-((release / .18) ** 2));
+      blit(coreSprite, 42 + 60 * gather + 170 * pulse);
+      ctx.save();
+      ctx.scale(1, .026 + pulse * .06);
+      blit(flareSprite, 340 + pulse * 380);
+      ctx.restore();
+    }
     if (fade < 1) frame = requestAnimationFrame(draw);
   }
 
@@ -153,6 +180,10 @@
   await wait(logoMs);
   cancelAnimationFrame(frame);
   window.removeEventListener("resize", resize);
+
+  // Decode the dashboard hero while the rim is spinning so the fade-in has no stall.
+  const hero = document.querySelector(".hero");
+  if (hero?.decode) await hero.decode().catch(() => {});
 
   // Keep the CSS rim spinning through slow page loads.
   await loaded;
