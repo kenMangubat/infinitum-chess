@@ -84,7 +84,7 @@ if (!$ui.Contains('variations?.slice(0, options.lines)') -or
 if (!$ui.Contains('flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openBoard()')) {
     throw "Analysis must open White-side up independently of the bot setup"
 }
-foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign") {
+foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign", "game-result", "play-again", "rematch", "choose-bot", "review-game") {
     if (!$html.Contains('id="' + $id + '"') -or !$ui.Contains('querySelector("#' + $id + '")')) {
         throw "Missing game control $id"
     }
@@ -137,3 +137,35 @@ if ($wizards.svg.viewBox -ne '0 0 45 90' -or ($wizards.svg.use.fill -join ' ') -
     throw "Expected White and Black Wizards stacked at the same scale as other pieces"
 }
 Write-Output "Cburnett and Wizard artwork checks passed"
+
+$cues = 'capture', 'castle', 'check', 'checkmate', 'game_end', 'game_start', 'move_opponent', 'move_self', 'promote', 'stalemate'
+foreach ($cue in $cues) {
+    $wav = Join-Path $root "assets/sounds/$cue.wav"
+    if (!(Test-Path -LiteralPath $wav)) { throw "Missing sound file assets/sounds/$cue.wav" }
+    $bytes = [System.IO.File]::ReadAllBytes($wav)
+    if ($bytes.Length -le 44 -or
+        [System.Text.Encoding]::ASCII.GetString($bytes, 0, 4) -ne 'RIFF' -or
+        [System.Text.Encoding]::ASCII.GetString($bytes, 8, 4) -ne 'WAVE') {
+        throw "Invalid WAV sound file assets/sounds/$cue.wav"
+    }
+    if (!$ui.Contains('"' + $cue + '"')) { throw "Sound cue $cue is not wired in src/ui/dashboard.js" }
+}
+if ($ui -notmatch '(?s)function moveSound\(move, mover\).*Checkmate.*Stalemate.*game_end.*line\.inCheck.*move\.promotion.*move\.castle.*move\.capture.*move_opponent.*move_self' -or
+    !$ui.Contains('gameAudio.src = "assets/sounds/" + cue + ".wav"') -or
+    !$ui.Contains('playSound("game_start")') -or
+    !$ui.Contains('playSound("game_end")') -or
+    !$ui.Contains('moveSounds.get(line.current)') -or
+    !$ui.Contains('gameAudio.pause()')) {
+    throw "Board audio playback wiring or cue priority check failed"
+}
+if ($ui -notmatch '(?s)function moveOptions\(from, to\).*move\.castle && move\.rookFrom === to' -or
+    !$ui.Contains('if (move.castle) targets.add(move.rookFrom);')) {
+    throw "Expected castling onto the friendly rook square to highlight and resolve"
+}
+if (!$ui.Contains('if (human && line.current.result?.includes("Checkmate")) showGameResult("Checkmate");')) {
+    throw "Expected checkmate in a computer game to open the game result dialog"
+}
+if ($ui -notmatch '(?s)querySelector\("#choose-bot"\)\.onclick = \(\) => \{\s*gameResult\.close\(\);\s*preview\.close\(\);\s*setup\.showModal\(\);') {
+    throw "Expected Choose another bot to close the finished game before opening setup"
+}
+Write-Output "Board sound asset and wiring checks passed"

@@ -37,6 +37,8 @@
     <symbol id="check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" stroke-width="2.4"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
     <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6m4-6v6"/></symbol>
+    <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 5 15 0v10c-6 5-10-5-15 0"/></symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 1.8 8"/></symbol>
     <symbol id="first" viewBox="0 0 24 24"><path d="M5 5v14M19 5l-8 7 8 7"/></symbol>
   </svg>
   <main aria-label="Dashboard">
@@ -137,6 +139,22 @@
       <button class="primary" id="confirm-action"></button>
     </div>
   </dialog>
+  <dialog id="game-result" aria-labelledby="result-title" aria-describedby="result-summary">
+    <div class="row">
+      <div class="result-heading">
+        <svg aria-hidden="true"><use href="#flag"/></svg>
+        <div>
+          <h2 id="result-title"></h2>
+          <p id="result-summary"></p>
+        </div>
+      </div>
+    </div>
+    <div class="result-options">
+      <button class="primary" id="rematch"><svg aria-hidden="true"><use href="#restart"/></svg>Rematch</button>
+      <button class="secondary" id="choose-bot"><svg aria-hidden="true"><use href="#computer"/></svg>Choose another bot</button>
+      <button id="review-game">Review game</button>
+    </div>
+  </dialog>
   <dialog id="preview" class="analysis" aria-labelledby="preview-title">
     <section class="preview-controls">
       <div class="row">
@@ -175,8 +193,9 @@
         <div id="moves" aria-label="Move list"></div>
         <div id="game-actions" role="group" aria-label="Game actions" hidden>
           <button id="offer-draw"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg>Draw</button>
-          <button id="resign"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 5 15 0v10c-6 5-10-5-15 0"/></svg>Resign</button>
+          <button id="resign"><svg aria-hidden="true"><use href="#flag"/></svg>Resign</button>
         </div>
+        <button id="play-again" hidden><svg aria-hidden="true"><use href="#restart"/></svg>Play again</button>
         <div class="navigation" role="group" aria-label="Move navigation">
           <button data-step="first" title="First move (Home)" aria-label="First move"><svg><use href="#first"/></svg></button>
           <button data-step="previous" title="Previous move (Left)" aria-label="Previous move"><svg><use href="#back"/></svg></button>

@@ -5,7 +5,8 @@ const dashboardTitle = document.title;
 const setup = document.querySelector("#setup");
 let line = null;
 let human = null;
-let botLevel = 2;
+let activeMatch = null;
+const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
 const engine = new TestingEngine();
 const analyzer = new AnalysisEngine();
 const enginePanel = document.querySelector("#analysis-engine");
@@ -22,7 +23,33 @@ const turn = document.querySelector("#turn");
 const suggest = document.querySelector("#suggest");
 const gameActions = document.querySelector("#game-actions");
 const gameConfirm = document.querySelector("#game-confirm");
+const gameResult = document.querySelector("#game-result");
+const playAgain = document.querySelector("#play-again");
 const confirmAction = document.querySelector("#confirm-action");
+
+// Reuse one player so fast navigation replaces the previous sound.
+const gameAudio = new Audio();
+gameAudio.volume = 0.7;
+const moveSounds = new WeakMap();
+
+function playSound(cue) {
+  gameAudio.src = "assets/sounds/" + cue + ".wav";
+  gameAudio.play().catch(() => {
+    // Playback can be blocked by the browser or interrupted by a newer cue.
+  });
+}
+
+function moveSound(move, mover) {
+  const result = line.current.result;
+  if (result?.includes("Checkmate")) return "checkmate";
+  if (result?.includes("Stalemate")) return "stalemate";
+  if (result) return "game_end";
+  if (line.inCheck) return "check";
+  if (move.promotion) return "promote";
+  if (move.castle) return "castle";
+  if (move.capture) return "capture";
+  return human && mover !== human ? "move_opponent" : "move_self";
+}
 
 function liveGame() {
   return human && clockState && !clockState.position.result;
@@ -179,6 +206,7 @@ function startClocks(tc) {
       choice.close();
       line.step("last");
       line.current.result = opposite(active) + " wins · Time out";
+      playSound("game_end");
       line.legal = [];
       refreshLine();
       return;
@@ -421,7 +449,7 @@ function compute(play) {
   settings.open = false;
   cancelBot();
   const startedAt = performance.now();
-  const [minMs, maxMs] = botPaceRanges[botLevel] || botPaceRanges[2];
+  const [minMs, maxMs] = botPaceRanges[activeMatch.level] || botPaceRanges[2];
   const pace = minMs + Math.random() * (maxMs - minMs);
   const allowance = clockState[line.side] / 30 + clockState.inc / 2;
   const targetDelay = play ? Math.min(pace, allowance) : 0;
@@ -441,7 +469,7 @@ function compute(play) {
       board.querySelector('[data-index="' + move.to + '"]').classList.add("suggested");
       turn.textContent = moveNotation(move, line.legal);
     }
-  }, play ? botLevel : 3, { hint: !play, budgetMs: play ? targetDelay : 1000 });
+  }, play ? activeMatch.level : 3, { hint: !play, budgetMs: play ? targetDelay : 1000 });
 }
 suggest.onclick = () => compute(false);
 
@@ -683,6 +711,13 @@ function renderMoves() {
   moves.replaceChildren(frag);
 }
 
+function moveOptions(from, to) {
+  if (from === null) return [];
+  const options = line.choices(from, to);
+  if (options.length) return options;
+  return line.legal.filter(move => move.from === from && move.castle && move.rookFrom === to);
+}
+
 function selectSquare(index) {
   selected = index;
   for (const tile of board.querySelectorAll('[aria-pressed="true"], .target, .capture, .suggested')) {
@@ -691,11 +726,16 @@ function selectSquare(index) {
   }
   if (index === null) return;
   board.querySelector('[data-index="' + index + '"]')?.setAttribute("aria-pressed", "true");
-  const targets = new Set(line.legal.filter(move => move.from === index).map(move => move.to));
+  const targets = new Set();
+  for (const move of line.legal) {
+    if (move.from !== index) continue;
+    targets.add(move.to);
+    if (move.castle) targets.add(move.rookFrom);
+  }
   for (const square of targets) {
     const tile = board.querySelector('[data-index="' + square + '"]');
     if (!tile) continue;
-    const options = line.choices(index, square);
+    const options = moveOptions(index, square);
     tile.classList.add(options.some(m => m.capture) ? "capture" : "target");
     if (options.every(m => m.virtual)) tile.classList.add("projected");
   }
@@ -719,6 +759,9 @@ function commit(move, animate = true) {
     pendingSlide = null;
   }
   if (line.record(move.from, move.to, move.castle || move.promotion || "", move.captureAt)) {
+    const cue = moveSound(move, mover);
+    moveSounds.set(line.current, cue);
+    playSound(cue);
     if (human && clockState) clockState.position = line.current;
     if (human && clockState && !line.current.result) {
       clockState[mover] += clockState.inc;
@@ -726,6 +769,7 @@ function commit(move, animate = true) {
     }
     renderMoves();
     refreshLine();
+    if (human && line.current.result?.includes("Checkmate")) showGameResult("Checkmate");
   } else {
     pendingSlide = null;
   }
@@ -758,7 +802,7 @@ function pick(index, animate = true) {
   cancelBot();
   updateSession();
   // Resolve castling onto the friendly rook's own square before reselection.
-  const options = line.choices(selected, index);
+  const options = moveOptions(selected, index);
   if (options.length) return chooseMove(options, animate);
   selectSquare(index !== selected && line.legal.some(move => move.from === index) ? index : null);
 }
@@ -850,7 +894,7 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
   if (!suppressClick) return;
   if (event.type !== "pointerup") return selectSquare(null);
   const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-index]");
-  if (target && line.choices(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), false);
+  if (target && moveOptions(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), false);
   else selectSquare(null);
 };
 // The board can resize independently of the window (especially during rotation).
@@ -922,8 +966,11 @@ moveMenu.onclick = async event => {
 
 function navigate(step) {
   closeMoveMenu();
+  const previous = line.current;
   if (["first", "previous", "next", "last"].includes(step)) line.step(step);
   else line.goNode(step);
+  const cue = moveSounds.get(line.current);
+  if (cue && line.current !== previous) playSound(cue);
   refreshLine();
 }
 moves.onclick = event => {
@@ -975,6 +1022,14 @@ const gamePrompts = {
   exit: ["Leave game?", "You’ll return to the dashboard. This game won’t be saved.", "Leave game"]
 };
 
+function showGameResult(reason) {
+  document.querySelector("#result-title").textContent = line.current.result.split(" · ")[0];
+  document.querySelector("#result-summary").textContent = reason + " · " + levelNames[activeMatch.level] + " bot";
+  playAgain.hidden = false;
+  playAgain.focus({ preventScroll: true });
+  gameResult.showModal();
+}
+
 function askGameAction(action) {
   if (!liveGame() || gameConfirm.open) return;
   cancelBot();
@@ -996,9 +1051,13 @@ function askGameAction(action) {
     }
     if (action === "exit") return preview.close();
     line.step("last");
-    if (action === "draw") line.agreeDraw(true, true);
-    else line.resign(human, { allowResignation: true });
+    const finished = action === "draw" ? line.agreeDraw(true, true) :
+      line.resign(human, { allowResignation: true });
+    if (!finished) return;
+    playSound("game_end");
     refreshLine();
+    if (action === "draw") return;
+    showGameResult("You resigned");
   };
   gameConfirm.showModal();
 }
@@ -1007,6 +1066,17 @@ document.querySelector("#keep-playing").onclick = () => gameConfirm.close();
 confirmAction.onclick = () => gameConfirm.close("confirm");
 document.querySelector("#offer-draw").onclick = () => askGameAction("draw");
 document.querySelector("#resign").onclick = () => askGameAction("resign");
+playAgain.onclick = () => gameResult.showModal();
+document.querySelector("#review-game").onclick = () => gameResult.close();
+document.querySelector("#choose-bot").onclick = () => {
+  gameResult.close();
+  preview.close();
+  setup.showModal();
+};
+document.querySelector("#rematch").onclick = () => {
+  gameResult.close();
+  openBoard(human);
+};
 preview.oncancel = event => {
   if (!liveGame()) return;
   event.preventDefault();
@@ -1032,16 +1102,16 @@ const formations = {
   play: { first: "White", wizards: true }
 };
 
-function newLine(mode) {
+function newPosition(mode) {
   const { first, wizards } = formations[mode];
   const side = first === "Random" ? (Math.random() < 0.5 ? "White" : "Black") : first;
-  return new AnalysisLine(initialPosition({ first: side, wizards }));
+  return initialPosition({ first: side, wizards });
 }
 
 for (const button of document.querySelectorAll("[data-formation]")) {
   button.onclick = () => {
     const mode = button.dataset.formation;
-    if (human) return;
+    if (human && mode === "analysis") return;
     settings.open = false;
     firstMove.value = formations[mode].first;
     includeWizards.checked = formations[mode].wizards;
@@ -1051,7 +1121,7 @@ for (const button of document.querySelectorAll("[data-formation]")) {
       formations[mode] = { first: firstMove.value, wizards: includeWizards.checked };
       formation.close();
       if (mode === "analysis") {
-        line = newLine(mode);
+        line = new AnalysisLine(newPosition(mode));
         moves.replaceChildren();
         refreshLine();
       }
@@ -1062,22 +1132,24 @@ for (const button of document.querySelectorAll("[data-formation]")) {
 
 function openBoard(player = null) {
   human = player;
-  line = newLine(human ? "play" : "analysis");
+  line = new AnalysisLine(human ? activeMatch.position : newPosition("analysis"));
+  moves.replaceChildren();
+  playAgain.hidden = true;
   document.querySelector('[data-formation="analysis"]').hidden = !!human;
   flipped = player === "Black";
   preview.classList.toggle("bot-game", !!player);
-  const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
   document.querySelector("#preview-title").textContent = human
-    ? "Play vs Computer · " + (levelNames[botLevel] || "Club")
+    ? "Play vs Computer · " + levelNames[activeMatch.level]
     : "Analysis Board";
   settings.open = false;
-  preview.showModal();
+  if (!preview.open) preview.showModal();
   document.title = human ? "Play" : "Analysis";
   if (human) {
     for (const clock of clocksEl.children) {
       clock.querySelector(".clock-player").textContent = clock.dataset.clock === human ? "You" : "Computer";
     }
-    startClocks(selectedTc);
+    playSound("game_start");
+    startClocks(activeMatch.time);
   }
   refreshLine();
 }
@@ -1097,14 +1169,20 @@ for (const button of document.querySelectorAll("[data-open]")) {
 
 document.querySelector("#bot-start").onclick = () => {
   cancelBot();
-  botLevel = Number(setup.querySelector('input[name="level"]:checked')?.value || 2);
   const player = chosenSideBlack() ? "Black" : "White";
+  // Keep the resolved start and clock independent of later edits in bot setup.
+  activeMatch = {
+    level: Number(setup.querySelector('input[name="level"]:checked')?.value || 2),
+    time: selectedTc,
+    position: newPosition("play")
+  };
   setup.close();
-  moves.replaceChildren();
+  if (gameResult.open) gameResult.close();
   openBoard(player);
 };
 preview.onclose = () => {
   document.title = dashboardTitle;
+  gameAudio.pause();
   drag = null;
   expandEngineSettings(false);
   stopAnalysis();
@@ -1112,7 +1190,9 @@ preview.onclose = () => {
   cancelBot();
   stopClocks();
   clockState = null;
+  activeMatch = null;
   gameActions.hidden = true;
+  playAgain.hidden = true;
   clearAnnotations();
   line = null;
   moves.replaceChildren();

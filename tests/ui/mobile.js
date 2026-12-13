@@ -20,13 +20,13 @@ async function layouts(page, mode) {
       const select = selector => document.querySelector(selector);
       const rect = el => el.getBoundingClientRect();
       const all = selector => [...document.querySelectorAll(selector)];
-      const setup = mode === "setup";
-      const panel = select(setup ? "#setup" : ".preview-controls");
+      const dialog = mode === "setup" || mode === "game-result";
+      const panel = select(dialog ? "#" + mode : ".preview-controls");
       for (const el of new Set([panel, select("dialog[open]")])) {
         if (el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1)
           issues.push("overflow " + (el.id || el.className));
       }
-      const controls = setup ? "#setup button, #setup label" :
+      const controls = dialog ? "#" + mode + " button, #" + mode + " label" :
         "[data-square], .board-settings summary, #preview .row button, .navigation button, " +
         "#game-actions button, #analysis-engine button, #engine-options input";
       for (const el of all(controls)) {
@@ -35,7 +35,7 @@ async function layouts(page, mode) {
         const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
         if (!el.contains(hit)) issues.push("covered " + (el.id || el.dataset.square || el.outerHTML.slice(0, 45)));
       }
-      if (setup) return issues;
+      if (dialog) return issues;
       const board = rect(select(".board"));
       if (Math.abs(board.width - board.height) > 1 || all("[data-square]").length !== 92)
         issues.push("board geometry");
@@ -73,6 +73,11 @@ async function test(browser) {
   page.on("pageerror", error => errors.push(error.message));
   page.setDefaultTimeout(10000);
   const tap = selector => page.locator(selector).tap();
+  const expectSound = async cue => {
+    assert.equal(await page.evaluate(() => gameAudio.src.split("/").pop()), cue + ".wav");
+    await page.waitForFunction(() => gameAudio.ended || gameAudio.error);
+    assert.equal(await page.evaluate(() => gameAudio.error?.message), undefined);
+  };
   const close = '#preview button[aria-label="Close"]';
   const pawn = '[data-square="64"]';
   const destination = '[data-square="54"]';
@@ -99,6 +104,7 @@ async function test(browser) {
   await tap("[data-flip]");
   await tap(destination + ".target");
   await page.waitForSelector(destination + '[data-piece="P"]');
+  await expectSound("move_self");
   await tap("[data-step=previous]");
   await page.waitForSelector(pawn + '[data-piece="P"]');
   await tap("[data-step=next]");
@@ -120,6 +126,7 @@ async function test(browser) {
   await tap(square(62) + ".capture");
   assert.equal(await page.locator(square(52)).getAttribute("data-piece"), null);
   assert.equal(await page.locator(square(62)).getAttribute("data-piece"), "p");
+  await expectSound("capture");
   await tap("[data-step=previous]");
   assert.equal(await page.locator(square(52)).getAttribute("data-piece"), "P");
 
@@ -138,11 +145,49 @@ async function test(browser) {
   assert.equal(await page.locator(square(85)).getAttribute("data-piece"), null);
   assert.equal(await page.locator(square(84)).getAttribute("data-piece"), "B");
   assert.match(await page.locator("#moves [aria-current]").textContent(), /Rxe3@f2/);
+  // Play real legal moves through the UI, including competing cues.
+  for (const [pieces, from, to, option, sound] of [
+    [{ e4:"P", f5:"p" }, "e4", "f5", "", "capture"],
+    [{ h1:"R", f10:".", c10:"k" }, "f1", "g1", "K2", "castle"],
+    [{ h1:"R" }, "f1", "g1", "K2", "check"],
+    [{ b8:"P", c9:"r", a9:"q" }, "b8", "a9", "R", "promote"],
+    [{ f10:".", c10:"k", d8:"W" }, "d8", "c9", "", "checkmate"],
+    [{ f10:".", a9:"k", d8:"Q" }, "d8", "c8", "", "stalemate"],
+    [{ g2:"n" }, "f1", "g2", "", "game_end"]
+  ]) {
+    await page.evaluate(({ pieces, from, to, option }) => {
+      const cells = diagram.replace(/[a-z]/gi, ".").split("");
+      for (const [square, piece] of Object.entries({ f1:"K", f10:"k", ...pieces })) {
+        cells[squareIndex(square)] = piece;
+      }
+      line = new AnalysisLine({ ...initialPosition(), cells: cells.join("") });
+      const move = line.choices(squareIndex(from), squareIndex(to)).find(m => (m.castle || m.promotion || "") === option);
+      if (!move) throw new Error("No legal test move " + from + to);
+      commit(move, false);
+    }, { pieces, from, to, option });
+    await expectSound(sound);
+  }
+  // Clicking the King then the friendly Rook directly executes castling.
+  await page.evaluate(() => {
+    const cells = diagram.replace(/[a-z]/gi, ".").split("");
+    Object.assign(cells, { 2:"k", 92:"R", 95:"K", 97:"R" });
+    line = new AnalysisLine({ ...initialPosition(), cells: cells.join("") });
+    renderMoves();
+    refreshLine();
+  });
+  await tap(square(95));
+  await page.waitForSelector(square(97) + ".target");
+  await page.waitForSelector(square(92) + ".target");
+  await tap(square(97));
+  assert.equal(await page.locator(square(96)).getAttribute("data-piece"), "K");
+  assert.equal(await page.locator(square(95)).getAttribute("data-piece"), "R");
+  await expectSound("castle");
   await tap(close);
   await tap("[data-open=setup]");
   await layouts(page, "setup");
   await rotate();
   await tap("#bot-start");
+  await expectSound("game_start");
   await layouts(page, "play");
   await rotate();
   await tap(pawn);
@@ -153,6 +198,8 @@ async function test(browser) {
   await tap("#offer-draw");
   await tap("#confirm-action");
   await page.waitForSelector("#game-actions", { state: "hidden" });
+  await expectSound("game_end");
+  assert.equal(await page.locator("#game-result[open]").count(), 0);
   await tap(close);
   await tap("[data-open=setup]");
   await tap('[data-formation="play"]');
@@ -165,8 +212,81 @@ async function test(browser) {
   await page.waitForSelector('#moves button[aria-label^="1. Black"]');
   assert.equal(await page.locator("[data-piece]").count(), 28);
   await page.waitForSelector('[data-clock="White"].active');
+
+  const resign = async winner => {
+    await tap("#resign");
+    await tap("#confirm-action");
+    await page.waitForSelector("#game-result[open]");
+    await expectSound("game_end");
+    assert.equal(await page.locator("#result-title").textContent(), winner + " wins");
+    assert.equal(await page.locator(".clock.active").count(), 0);
+  };
+  await expectSound("move_opponent");
+  const botSound = await page.evaluate(() => gameAudio.src);
+  await resign("Black");
+  await layouts(page, "game-result");
+  await rotate();
+  await tap("#review-game");
+  await tap("[data-step=first]");
+  await tap("[data-step=last]");
+  assert.equal(await page.evaluate(() => gameAudio.src), botSound);
+  assert.equal(await page.locator("#turn").textContent(), "Black wins · Resignation");
+  assert.equal(await page.locator("#moves [data-node]").count(), 1);
+  assert.equal(await page.locator("#game-result[open]").count(), 0);
+
+  // Rematch keeps the original match settings intact.
+  await tap("#play-again");
+  await tap("#rematch");
+  await page.waitForSelector('#moves button[aria-label^="1. Black"]');
+  assert.match(await page.locator("#preview-title").textContent(), /Club/);
+  assert.equal(await page.locator('[data-clock="White"] .clock-player').textContent(), "You");
+  assert.equal(await page.locator("[data-piece]").count(), 28);
+  assert.equal(await page.evaluate(() => clockState.inc), 2000);
+
+  // Choosing another bot closes the finished game so closing setup returns to the dashboard.
+  await resign("Black");
+  await tap("#choose-bot");
+  assert.equal(await page.locator("#game-result[open]").count(), 0);
+  assert.equal(await page.locator("#preview[open]").count(), 0);
+  await tap('label:has(input[value="black"])');
+  await tap('label:has(input[name="level"][value="3"])');
+  await tap('label:has(input[value="rapid"])');
+  await tap('[data-formation="play"]');
+  await tap("#include-wizards");
+  await tap("#use-formation");
+  await tap('#setup button[aria-label="Close"]');
+  await page.waitForSelector("[data-open=setup]");
+  assert.equal(await page.locator("#game-result[open]").count(), 0);
+  assert.equal(await page.locator("#preview[open]").count(), 0);
+
+  await tap("[data-open=setup]");
+  await tap("#bot-start");
+  assert.match(await page.locator("#preview-title").textContent(), /Focused/);
+  assert.equal(await page.locator('[data-clock="Black"] .clock-player').textContent(), "You");
+  assert.equal(await page.locator("[data-piece]").count(), 30);
+  assert.equal(await page.locator("#moves [data-node]").count(), 0);
+  await resign("White");
+  await tap("#rematch");
+  await expectSound("game_start");
+  await page.waitForSelector('[data-clock="Black"].active');
+  assert.equal(await page.locator('[data-clock="White"] .clock-time').textContent(), "10:00");
+  assert.equal(await page.locator("#play-again").isVisible(), false);
+  // Checkmate in Play vs Computer opens the same result dialog.
+  await page.evaluate(() => {
+    const cells = diagram.replace(/[a-z]/gi, ".").split("");
+    for (const [sq, piece] of Object.entries({ f1:"K", c10:"k", d8:"W" })) cells[squareIndex(sq)] = piece;
+    line = new AnalysisLine({ ...initialPosition(), cells: cells.join("") });
+    clockState.position = line.current;
+    const move = line.choices(squareIndex("d8"), squareIndex("c9"))[0];
+    commit(move, false);
+  });
+  await page.waitForSelector("#game-result[open]");
+  await expectSound("checkmate");
+  assert.equal(await page.locator("#result-title").textContent(), "White wins");
+  assert.match(await page.locator("#result-summary").textContent(), /Checkmate · Focused bot/);
+  await tap("#review-game");
+  assert.equal(await page.locator("#play-again").isVisible(), true);
   await tap(close);
-  await tap("#confirm-action");
   await page.waitForSelector("[data-open=analysis]");
   assert.deepEqual(errors, []);
 }

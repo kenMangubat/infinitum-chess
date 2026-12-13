@@ -256,10 +256,31 @@ dialog::backdrop { background: #050912c8; backdrop-filter: blur(4px) }
 #game-actions #offer-draw:hover { color: #f5c050 }
 #game-actions #resign:hover { color: #ffa5a5; background: #ff808012 }
 #game-actions button:hover { background: #303846 }
-#game-confirm { width: min(94%, 380px) }
+#game-confirm, #game-result { width: min(94%, 380px) }
 #game-confirm .actions { margin-top: 24px }
 #game-confirm .danger { background: #ff9696; color: #281316 }
 #game-confirm .danger:hover { background: #ffbaba }
+#game-result { padding: clamp(16px, 4vw, 24px); padding-bottom: 12px }
+.result-heading { display: flex; align-items: center; gap: 12px }
+.result-heading svg {
+  width: 46px;
+  height: 46px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f5c05017;
+  color: #f5c050;
+}
+#result-title { font-size: 23px }
+#result-summary { margin-top: 2px; font-size: 14px }
+.result-options { display: grid; gap: 8px; margin-top: 22px }
+.result-options button { margin: 0; min-height: 44px }
+#play-again { color: #f5c050; font-size: 14px; min-height: 40px; margin: 0 8px }
+#play-again svg { width: 18px; height: 18px }
+@media (max-height: 320px) {
+  #game-result { max-height: calc(100dvh - 12px); padding-block: 12px 6px }
+  .result-options { margin-top: 12px; gap: 4px }
+  .result-options button { padding-block: 6px; min-height: 40px }
+}
 #preview.bot-game .preview-controls { overflow-y: auto }
 .bot-game .notation { min-height: 180px }
 .bot-game #preview-title { font-size: 16px }
@@ -789,7 +810,8 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
   padding: min(24px, 5.4vw, 10dvh) min(30px, 6.8vw, 13dvh);
   transform: translate(-50%, -50%);
   border-radius: 24px;
-  filter: drop-shadow(0 0 6px #ffa72b99);
+  background: radial-gradient(120% 140% at 50% 0%, #1d1710cc, #0b0a09e6 68%, #070708f2);
+  box-shadow: 0 24px 64px #000000cc, 0 0 36px #f5b93824, inset 0 1px 0 #ffe79926;
 }
 .intro-logo img {
   display: block;
@@ -799,10 +821,10 @@ body:has(#intro[open], #preview[open]) main { visibility: hidden }
 .intro-rim {
   position: absolute;
   inset: 0;
-  padding: 3px;
+  padding: 1.5px;
   border-radius: inherit;
   overflow: hidden;
-  background: #ffc44040;
+  background: #f5c05038;
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask-composite: exclude;
 }
