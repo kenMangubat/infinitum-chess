@@ -105,6 +105,7 @@ async function test(browser) {
   await tap("[data-flip]");
   await tap(destination + ".target");
   await page.waitForSelector(destination + '[data-piece="P"]');
+  assert.equal(await page.locator(".sliding").count(), 0);
   await expectSound("move_self");
   await tap("[data-step=previous]");
   await page.waitForSelector(pawn + '[data-piece="P"]');
@@ -194,10 +195,29 @@ async function test(browser) {
   await tap(square(95));
   await page.waitForSelector(square(97) + ".target");
   await page.waitForSelector(square(92) + ".target");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.waitForFunction(() => !reducedMotion.matches);
   await tap(square(97));
   assert.equal(await page.locator(square(96)).getAttribute("data-piece"), "K");
   assert.equal(await page.locator(square(95)).getAttribute("data-piece"), "R");
   await expectSound("castle");
+  await page.waitForSelector(".sliding", { state: "detached" });
+  // Undo and redo a castle on the flipped board. Both pieces travel together.
+  for (const step of ["previous", "next"]) {
+    const paths = await page.evaluate(step => {
+      navigate(step);
+      return [...board.querySelectorAll(".sliding")].map(tile => ({
+        duration: tile.style.getPropertyValue("--sd"),
+        offset: parseFloat(tile.style.getPropertyValue("--sx")),
+        animation: getComputedStyle(tile, "::before").animationName
+      }));
+    }, step);
+    assert.equal(paths.length, 2);
+    assert.ok(paths.every(p => p.animation === "slide-piece" && p.duration === paths[0].duration));
+    assert.ok(paths[0].offset * paths[1].offset < 0);
+    await page.waitForSelector(".sliding", { state: "detached" });
+  }
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await tap(close);
   await tap("[data-open=setup]");
   await layouts(page, "setup");

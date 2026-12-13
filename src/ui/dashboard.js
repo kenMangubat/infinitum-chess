@@ -30,7 +30,7 @@ const confirmAction = document.querySelector("#confirm-action");
 // Reuse one player so fast navigation replaces the previous sound.
 const gameAudio = new Audio();
 gameAudio.volume = 0.7;
-const moveSounds = new WeakMap();
+const moveEffects = new WeakMap();
 
 function playSound(cue) {
   gameAudio.src = "assets/sounds/" + cue + ".wav";
@@ -74,7 +74,6 @@ let flipped = false;
 let selected = null;
 let menuNodeId = null;
 let botTimer = null;
-let pendingSlide = null;
 const boardMarks = new Map();  // square index -> color name
 const boardArrows = new Map(); // "from:to" -> { from, to, color }
 let arrowDrag = null;
@@ -342,28 +341,31 @@ function paintArrows() {
   arrowLayer.replaceChildren(frag);
 }
 
-function animateSlide(slide) {
-  if (!slide || reducedMotion.matches) return;
-  const pairs = [[slide.from, slide.to, slide.fromRect, slide.piece]];
-  if (slide.rookFrom !== undefined && slide.rookFromRect) {
-    pairs.push([slide.rookFrom, slide.rookTo, slide.rookFromRect, "R"]);
-  }
-  for (const [from, to, fromRect, piece] of pairs) {
-    const tile = board.querySelector('[data-square="' + to + '"]');
-    if (!tile || !fromRect) continue;
-    const toRect = tile.getBoundingClientRect();
-    const dx = fromRect.left - toRect.left;
-    const dy = fromRect.top - toRect.top;
-    if (!dx && !dy) continue;
-    const kind = piece.toUpperCase();
-    const dist = kind === "N" ? 2.0 : Math.hypot((to % 10) - (from % 10), Math.floor(to / 10) - Math.floor(from / 10));
-    const duration = Math.min(170 + dist * 22, 320);
+function animateSlide({ move, reverse, drop }) {
+  if (reducedMotion.matches) return;
+  const paths = [[move.from, move.to, drop]];
+  if (move.castle) paths.push([move.rookFrom, move.rookTo]);
+
+  // Measure both castling paths before writing any animation styles.
+  const slides = paths.map(([a, b, offset]) => {
+    const from = board.querySelector('[data-square="' + (reverse ? b : a) + '"]');
+    const tile = board.querySelector('[data-square="' + (reverse ? a : b) + '"]');
+    const start = from.getBoundingClientRect();
+    const end = tile.getBoundingClientRect();
+    const dx = start.left - end.left + (offset?.x ?? 0);
+    const dy = start.top - end.top + (offset?.y ?? 0);
+    return { tile, dx, dy, distance: Math.hypot(dx, dy) / end.width };
+  });
+  const distance = Math.max(...slides.map(s => s.distance));
+  const duration = Math.round(Math.min(320, 155 + 48 * Math.sqrt(distance)));
+  for (const { tile, dx, dy, distance } of slides) {
+    if (!distance) continue;
     tile.style.setProperty("--sx", dx + "px");
     tile.style.setProperty("--sy", dy + "px");
-    tile.style.setProperty("--sd", Math.round(duration) + "ms");
+    tile.style.setProperty("--sd", (drop && !move.castle ? 100 : duration) + "ms");
     tile.classList.add("sliding");
-    tile.onanimationend = () => {
-      tile.onanimationend = null;
+    tile.onanimationend = tile.onanimationcancel = () => {
+      tile.onanimationend = tile.onanimationcancel = null;
       tile.classList.remove("sliding");
       tile.style.removeProperty("--sx");
       tile.style.removeProperty("--sy");
@@ -592,14 +594,12 @@ engineToggle.onclick = () => {
   syncAnalysis();
 };
 
-function refreshLine() {
+function refreshLine(slide = null) {
   cancelBot();
   clearAnnotations();
   selected = null;
-  const slide = pendingSlide;
-  pendingSlide = null;
   showPosition(flipped);
-  animateSlide(slide);
+  if (slide) animateSlide(slide);
   syncAnalysis();
   updateSession();
   updateClockDisplay();
@@ -742,26 +742,11 @@ function selectSquare(index) {
   }
 }
 
-function commit(move, animate = true) {
+function commit(move, animate = true, drop = null) {
   const mover = line.side;
-  if (animate) {
-    const fromTile = board.querySelector('[data-square="' + move.from + '"]');
-    const rookTile = move.castle ? board.querySelector('[data-square="' + move.rookFrom + '"]') : null;
-    pendingSlide = fromTile ? {
-      from: move.from,
-      to: move.to,
-      piece: move.piece,
-      fromRect: fromTile.getBoundingClientRect(),
-      rookFrom: move.rookFrom,
-      rookTo: move.rookTo,
-      rookFromRect: rookTile?.getBoundingClientRect() || null
-    } : null;
-  } else {
-    pendingSlide = null;
-  }
   if (line.record(move.from, move.to, move.castle || move.promotion || "", move.captureAt)) {
     const cue = moveSound(move, mover);
-    moveSounds.set(line.current, cue);
+    moveEffects.set(line.current, { move, cue });
     playSound(cue);
     if (human && clockState) clockState.position = line.current;
     if (human && clockState && !line.current.result) {
@@ -769,15 +754,13 @@ function commit(move, animate = true) {
       clockState.lastTick = performance.now();
     }
     renderMoves();
-    refreshLine();
+    refreshLine(animate ? { move, drop } : null);
     if (human && line.current.result) showGameResult(line.current.result.split(" · ")[1] || "Game over");
-  } else {
-    pendingSlide = null;
   }
 }
 
-function chooseMove(options, animate = true) {
-  if (options.length === 1) return commit(options[0], animate);
+function chooseMove(options, drop) {
+  if (options.length === 1) return commit(options[0], true, drop);
   const container = document.querySelector("#choices");
   container.replaceChildren();
   const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
@@ -788,20 +771,20 @@ function chooseMove(options, animate = true) {
       (move.castle ? "Castle" : "King move") + " · " + moveNotation(move, line.legal);
     button.onclick = () => {
       choice.close();
-      commit(move, animate);
+      commit(move);
     };
     container.append(button);
   }
   choice.showModal();
 }
 
-function pick(index, animate = true) {
+function pick(index, drop = null) {
   if (!interactive()) return;
   cancelBot();
   updateSession();
   // Resolve castling onto the friendly rook's own square before reselection.
   const options = moveOptions(selected, index);
-  if (options.length) return chooseMove(options, animate);
+  if (options.length) return chooseMove(options, drop);
   selectSquare(index !== selected && line.legal.some(move => move.from === index) ? index : null);
 }
 
@@ -813,7 +796,7 @@ board.onclick = event => {
   if (suppressClick && event.detail) return;
   clearAnnotations();
   const tile = event.target.closest("[data-index]");
-  if (tile) pick(Number(tile.dataset.index), true);
+  if (tile) pick(Number(tile.dataset.index));
 };
 board.onpointerdown = event => {
   if (event.button === 2) {
@@ -850,6 +833,7 @@ board.onpointermove = event => {
     suppressClick = true;
     cancelBot();
     selectSquare(Number(drag.tile.dataset.index));
+    drag.tile.classList.remove("sliding");
     drag.tile.classList.add("dragging");
   }
   drag.tile.style.setProperty("--dx", dx + "px");
@@ -885,6 +869,7 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
     return;
   }
   if (!drag || drag.id !== event.pointerId) return;
+  const drop = { x: event.clientX - drag.x, y: event.clientY - drag.y };
   drag.tile.classList.remove("dragging");
   drag.tile.style.removeProperty("--dx");
   drag.tile.style.removeProperty("--dy");
@@ -892,7 +877,7 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
   if (!suppressClick) return;
   if (event.type !== "pointerup") return selectSquare(null);
   const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-index]");
-  if (target && moveOptions(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), false);
+  if (target && moveOptions(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), drop);
   else selectSquare(null);
 };
 // The board can resize independently of the window (especially during rotation).
@@ -964,12 +949,16 @@ moveMenu.onclick = async event => {
 
 function navigate(step) {
   closeMoveMenu();
-  const previous = line.current;
+  const previous = line.node;
   if (["first", "previous", "next", "last"].includes(step)) line.step(step);
   else line.goNode(step);
-  const cue = moveSounds.get(line.current);
-  if (cue && line.current !== previous) playSound(cue);
-  refreshLine();
+  if (previous === line.node) return;
+  const effect = moveEffects.get(line.current);
+  if (effect) playSound(effect.cue);
+  // Only adjacent positions represent a single continuous move.
+  const reverse = previous.parent === line.node;
+  const slide = reverse ? moveEffects.get(previous.pos) : line.node.parent === previous && effect;
+  refreshLine(slide ? { move: slide.move, reverse } : null);
 }
 moves.onclick = event => {
   const move = event.target.closest("[data-node]");

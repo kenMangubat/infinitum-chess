@@ -154,7 +154,7 @@ if ($ui -notmatch '(?s)function moveSound\(move, mover\).*Checkmate.*Stalemate.*
     !$ui.Contains('gameAudio.src = "assets/sounds/" + cue + ".wav"') -or
     !$ui.Contains('playSound("game_start")') -or
     !$ui.Contains('playSound("game_end")') -or
-    !$ui.Contains('moveSounds.get(line.current)') -or
+    !$ui.Contains('moveEffects.get(line.current)') -or
     !$ui.Contains('gameAudio.pause()')) {
     throw "Board audio playback wiring or cue priority check failed"
 }

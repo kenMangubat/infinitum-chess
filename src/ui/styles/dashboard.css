@@ -402,18 +402,18 @@ button[hidden], .move-menu[hidden] { display: none }
 .board button.movable { cursor: grab; touch-action: none }
 button, .board-settings summary, .setup-group label { touch-action: manipulation }
 .board .dragging::before {
-  transform: translate(var(--dx), var(--dy));
+  transform: translate3d(var(--dx), var(--dy), 0);
   z-index: 2;
   pointer-events: none;
 }
 .board .sliding::before {
-  animation: slide-piece var(--sd) cubic-bezier(.645, .045, .355, 1);
+  animation: slide-piece var(--sd) cubic-bezier(.25, .55, .35, 1) both;
   z-index: 3;
   pointer-events: none;
 }
 @keyframes slide-piece {
-  from { transform: translate(var(--sx), var(--sy)) }
-  to { transform: translate(0, 0) }
+  from { transform: translate3d(var(--sx), var(--sy), 0) }
+  to { transform: translate3d(0, 0, 0) }
 }
 .board .marked { box-shadow: inset 0 0 0 999px var(--mark) }
 .board .zone.target:not(.projected)::after { background: #2ecc71ee }
