@@ -6,7 +6,7 @@ function createCore(module, diagram, zones, progress = () => {}) {
   const api = new WebAssembly.Instance(module, { env: { progress } }).exports;
   const packet = new Uint8Array(api.memory.buffer, api.input(), 108);
   const homes = [92, 97, 2, 7];
-  const options = ["", "Q", "R", "B", "N", "K1", "K2", "Q1", "Q2", "Q3"];
+  const options = ["", "Q", "R", "B", "N", "K2", "Q3"];
   for (let i = 0; i < 100; ++i) packet[i] = diagram.charCodeAt(i);
   packet.set(zones, 100);
   api.setupBoard();
@@ -17,27 +17,38 @@ function createCore(module, diagram, zones, progress = () => {}) {
     packet[101] = homes.reduce((bits, sq, i) => bits | (Number(pos.rookRights.includes(sq)) << i), 0);
     packet[102] = Number(pos.castled.includes("White")) + 2 * Number(pos.castled.includes("Black"));
     packet[103] = Math.min(pos.quiet, 100);
-    api.readPosition();
+    packet[104] = pos.fresh ?? 255;
+    packet[105] = pos.epPawn ?? 0;
+    packet[106] = pos.epSteps ?? 0;
+    if (!api.readPosition()) throw new Error("Invalid en passant right");
+    return packet[104];
   }
 
   function decode(code, pos) {
     const from = code & 255, to = (code >>> 8) & 255, option = (code >>> 16) & 255;
-    const move = { from, to, piece: pos.cells[from], virtual: !!(code >>> 24) };
+    const move = { from, to, piece: pos.cells[from], virtual: !!(code & (1 << 24)) };
     if (option >= 5) {
       const rook = api.rookMove(option - 5);
       move.castle = options[option];
       move.rookFrom = from - 5 + (rook & 255);
       move.rookTo = from - 5 + (rook >>> 8);
     } else {
-      move.capture = pos.cells[to] === "." ? null : pos.cells[to];
+      if (code >>> 25) {
+        move.captureAt = (code >>> 25) - 1;
+        move.enPassant = pos.cells[move.captureAt].toUpperCase() === "P";
+      }
+      const victim = pos.cells[move.captureAt ?? to];
+      move.capture = victim === "." ? null : victim;
       if (option) move.promotion = options[option];
     }
     return move;
   }
 
   function encode(move) {
-    return move.from | (move.to << 8) | (options.indexOf(move.promotion || move.castle || "") << 16) |
-      (Number(move.virtual) << 24);
+    const option = options.indexOf(move.promotion || move.castle || "");
+    if (option < 0) throw new Error("Invalid move option");
+    return (move.from | (move.to << 8) | (option << 16) | (Number(move.virtual) << 24) |
+      (((move.captureAt ?? -1) + 1) << 25)) >>> 0;
   }
 
   function moves(pos) {
@@ -48,10 +59,12 @@ function createCore(module, diagram, zones, progress = () => {}) {
 
   function apply(pos, move) {
     load(pos);
-    api.advance(encode(move));
+    const moveCode = encode(move);
+    api.advance(moveCode);
     return {
-      from: move.from, to: move.to, cells: String.fromCharCode(...packet.subarray(0, 100)),
+      moveCode, from: move.from, to: move.to, cells: String.fromCharCode(...packet.subarray(0, 100)),
       side: packet[100] ? "Black" : "White", result: null, quiet: packet[103],
+      fresh: packet[104], epPawn: packet[105], epSteps: packet[106],
       rookRights: pos.rookRights.filter(sq => packet[101] & (1 << homes.indexOf(sq))),
       castled: move.castle ? [...pos.castled, pos.side] : pos.castled
     };
@@ -68,7 +81,10 @@ function kingAttacked(pos, side) {
   return !!core.api.inCheck(Number(side === "Black"));
 }
 function applyMove(pos, move) {
-  return core.apply(pos, move);
+  const match = legalMoves(pos).find(m => m.from === move.from && m.to === move.to &&
+    m.captureAt === move.captureAt && m.castle === move.castle && m.promotion === move.promotion);
+  if (!match) throw new Error("Illegal move");
+  return core.apply(pos, match);
 }
 function positionResult(pos, canMove, check, occurrences) {
   core.load(pos);

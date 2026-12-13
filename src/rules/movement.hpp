@@ -1,7 +1,6 @@
 #pragma once
 
-// Shared by the board and the analysis worker. Port of the project's current
-// profile; this is not a claim that the provisional rules are tournament rules.
+// Project rules shared by the board, bot and analysis worker.
 namespace rules {
 using Byte = unsigned char;
 using Key = unsigned long long;
@@ -10,7 +9,7 @@ constexpr int squares = 100;
 constexpr int home[] = {92, 97, 2, 7};
 constexpr char promotions[] = " QRBN";
 struct Castle { int rook, kingTo, rookTo; };
-constexpr Castle castles[] = {{7,7,6}, {7,6,5}, {2,2,3}, {2,3,4}, {2,4,5}};
+constexpr Castle castles[] = {{7,6,5}, {2,4,5}};
 
 inline char kind(char p) { return char(p & ~32); }
 inline char color(char p, int side) { return char(p + 32 * side); }
@@ -20,23 +19,26 @@ constexpr int to(Move m) { return (m >> 8) & 255; }
 constexpr int option(Move m) { return (m >> 16) & 255; }
 constexpr bool castle(Move m) { return option(m) >= 5; }
 constexpr bool promotion(Move m) { return option(m) && !castle(m); }
-constexpr Move pack(int a, int b, int opt = 0, bool projected = false) {
-    return a | (b << 8) | (opt << 16) | (int(projected) << 24);
+// Bits 25..31 encode a captured square + 1 for projected and en passant captures.
+constexpr Move pack(int a, int b, int opt = 0, bool projected = false, int removed = -1) {
+    return a | (b << 8) | (opt << 16) | (int(projected) << 24) | (Move(removed + 1) << 25);
 }
+constexpr int capturedAt(Move m) { return m >> 25 ? int(m >> 25) - 1 : to(m); }
 
 struct Position {
     char cells[squares];
     Byte side, rights, castled, quiet;
+    Byte fresh, epPawn, epSteps;
     Byte king[2];
     Key key;
     // Two 64-bit words per side cover the 100 diagram indices, including holes.
     Key occupied[2][2];
 };
-static_assert(__builtin_offsetof(Position, quiet) == 103);
+static_assert(__builtin_offsetof(Position, epSteps) == 106);
 
 // Square geometry and zone membership come from referenceBoard, once per instance.
-inline int next[squares][16], zone[2][4], zoneOwner[squares];
-inline Byte rightsMask[squares];
+inline int next[squares][16], zone[2][4], cluster[squares];
+inline Byte rightsMask[squares], pawnBit[squares];
 inline Key pieces[squares][128], flags[128];
 inline Key mix(Key x) {
     x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9ULL;
@@ -46,8 +48,11 @@ inline Key mix(Key x) {
 inline void initialize(const char* board, const Byte* zones) {
     constexpr int dx[] = {1,-1,0,0, 1,-1,-1,1, 1,2,-1,-2,1,2,-1,-2};
     constexpr int dy[] = {0,0,1,-1, 1,-1,1,-1, 2,1,2,1,-2,-1,-2,-1};
+    int bit = 0;
     for (int i = 0; i < squares; ++i) {
-        zoneOwner[i] = -1;
+        // Only the eight outer starting pawns have a multi-step right.
+        pawnBit[i] = kind(board[i]) == 'P' && (i < 30 || i >= 70) ? 1 << bit++ : 0;
+        cluster[i] = -1;
         rightsMask[i] = 15;
         for (int d = 0; d < 16; ++d) {
             int x = i % 10 + dx[d], j = i + dx[d] + 10 * dy[d];
@@ -59,21 +64,24 @@ inline void initialize(const char* board, const Byte* zones) {
     for (int i = 0; i < 4; ++i) rightsMask[home[i]] ^= 1 << i;
     for (int i = 0; i < 8; ++i) {
         zone[i / 4][i % 4] = zones[i];
-        zoneOwner[zones[i]] = i / 4;
+        cluster[zones[i]] = i / 4;
     }
 }
 inline Key state(const Position& p) {
-    return flags[p.side | p.rights << 1 | p.castled << 5];
+    Key extra = p.fresh | (p.epPawn << 8) | (p.epSteps << 16);
+    return flags[p.side | p.rights << 1 | p.castled << 5] ^ mix(21000 + extra);
 }
 inline void load(Position& p) {
-    p.key = state(p);
+    p.key = 0;
     for (auto& side : p.occupied) side[0] = side[1] = 0;
     for (int i = 0; i < squares; ++i) {
         char ch = p.cells[i];
+        if (pawnBit[i] && ch != (i < 30 ? 'p' : 'P')) p.fresh &= ~pawnBit[i];
         if (ch >= 'A') p.occupied[ch >= 'a'][i >> 6] |= Key(1) << (i & 63);
         if (kind(ch) == 'K') p.king[ch == 'k'] = i;
         p.key ^= pieces[i][int(ch)];
     }
+    p.key ^= state(p);
 }
 inline void put(Position& p, int square, char value) {
     char before = p.cells[square];
@@ -84,13 +92,44 @@ inline void put(Position& p, int square, char value) {
     p.cells[square] = value;
 }
 
-// Copy-on-move: returning to the parent undoes even overlapping king/rook moves.
+inline bool checked(const Position& p, int side);
+inline int initialStride(int a, int side) {
+    if (!pawnBit[a] || (a < 30) != side) return 1;
+    return a / 10 == (side ? 1 : 8) ? 3 : 2;
+}
+inline bool canIntercept(const Position& p, int side, int b) {
+    if (!p.epSteps || side != p.side) return false;
+    int distance = (p.epPawn - b) * (side ? -1 : 1);
+    return distance == 10 || (distance == 20 && p.epSteps == 3);
+}
+
+// Only preserve an en passant right that changes the legal replies, including pins.
+inline bool hasInterception(const Position& p) {
+    int step = p.side ? 10 : -10;
+    for (int n = 1; n < p.epSteps; ++n) {
+        int b = p.epPawn + step * n;
+        for (int d = 0; d < 2; ++d) {
+            int a = next[b - step][d];
+            if (a < 0 || p.cells[a] != color('P', p.side)) continue;
+            Position test = p;
+            put(test, a, '.');
+            put(test, p.epPawn, '.');
+            put(test, b, color('P', p.side));
+            if (!checked(test, p.side)) return true;
+        }
+    }
+    return false;
+}
+
+// Copy-on-move restores all rights and remote captures on return to a parent.
 inline Position play(const Position& p, Move m) {
     Position q = p;
     int a = from(m), b = to(m);
     char piece = p.cells[a];
     q.key ^= state(p);
     put(q, a, '.');
+    int victim = capturedAt(m);
+    if (victim != b) put(q, victim, '.');
     if (castle(m)) {
         const auto c = castles[option(m) - 5];
         int base = a - 5;
@@ -99,19 +138,26 @@ inline Position play(const Position& p, Move m) {
         q.castled |= 1 << p.side;
     }
     put(q, b, promotion(m) ? color(promotions[option(m)], p.side) : piece);
-    q.rights &= rightsMask[a] & rightsMask[b];
+    q.rights &= rightsMask[a] & rightsMask[victim];
+    q.fresh &= ~(pawnBit[a] | pawnBit[b] | pawnBit[victim]);
     if (kind(piece) == 'K') {
         q.king[p.side] = b;
         q.rights &= p.side ? 3 : 12;
     }
-    q.quiet = kind(piece) == 'P' || (!castle(m) && p.cells[b] != '.') ? 0 : p.quiet + 1;
+    q.quiet = kind(piece) == 'P' || p.cells[victim] != '.' ? 0 : p.quiet + 1;
     q.side ^= 1;
+    q.epPawn = q.epSteps = 0;
+    if (kind(piece) == 'P' && __builtin_abs(b - a) >= 20) {
+        q.epPawn = b;
+        q.epSteps = __builtin_abs(b - a) / 10;
+        if (!hasInterception(q)) q.epPawn = q.epSteps = 0;
+    }
     q.key ^= state(q);
     return q;
 }
 
-// Trace from the King outwards. A vacant enemy zone square can project
-// each piece in its zone; occupied squares still stop the ray.
+// Physical occupants block rays. Empty cluster cells are additional
+// origins for non-pawns of either color in that cluster.
 inline bool attacks(char k, int d, bool adjacent, int side) {
     if (d >= 8) return k == 'N';
     if (k == 'K') return adjacent;
@@ -130,10 +176,10 @@ inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit
                 if (ours(ch, enemy) && attacks(kind(ch), d, j == first, enemy) && visit(j, false)) return true;
                 break;
             }
-            if (zoneOwner[j] == enemy) {
-                for (int z : zone[enemy]) {
+            if (cluster[j] >= 0) {
+                for (int z : zone[cluster[j]]) {
                     char piece = p.cells[z];
-                    if (ours(piece, enemy) && attacks(kind(piece), d, j == first, enemy) && visit(z, true)) return true;
+                    if (ours(piece, enemy) && kind(piece) != 'P' && attacks(kind(piece), d, j == first, enemy) && visit(z, true)) return true;
                 }
             }
             if (d >= 8) break;
@@ -143,7 +189,15 @@ inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit
 }
 
 inline bool checked(const Position& p, int side) {
-    return visitAttackers(p, p.king[side], side ^ 1, [](int, bool) { return true; });
+    auto attacked = [&](int sq) {
+        return visitAttackers(p, sq, side ^ 1, [](int, bool) { return true; });
+    };
+    int king = p.king[side];
+    if (attacked(king)) return true;
+    if (cluster[king] >= 0)
+        for (int z : zone[cluster[king]])
+            if (p.cells[z] == '.' && attacked(z)) return true;
+    return false;
 }
 inline bool allowedVictim(char k, char victim, int side) {
     return !ours(victim, side) && kind(victim) != 'K' && !(k == 'K' && kind(victim) == 'W');
@@ -152,9 +206,9 @@ inline bool promotes(char k, int b, int side) {
     return k == 'P' && next[b][side ? 2 : 3] < 0;
 }
 
-// At most 92 actual origins plus 4 virtual origin/piece pairs, each
-// contributing at most 35 destinations (a promoting pawn contributes <= 12).
-constexpr int capacity = 96 * 35 + 5;
+// Up to eight extra origins across both clusters. An origin has < 36
+// targets plus at most four extra capture choices across both clusters.
+constexpr int capacity = 100 * 40 + 2;
 struct Moves {
     int count;
     Move list[capacity];
@@ -165,7 +219,7 @@ inline void addCastles(const Position& p, Moves& moves) {
     int base = p.side ? 0 : 90, a = base + 5;
     if (p.king[p.side] != a || (p.castled & (1 << p.side)) ||
         !(p.rights & (p.side ? 12 : 3)) || checked(p, p.side)) return;
-    for (int n = 0; n < 5; ++n) {
+    for (int n = 0; n < 2; ++n) {
         auto c = castles[n];
         int r = base + c.rook, b = base + c.kingTo, delta = r > a ? 1 : -1;
         if (p.cells[r] != color('R', p.side) || !(p.rights & ~rightsMask[r])) continue;
@@ -174,43 +228,64 @@ inline void addCastles(const Position& p, Moves& moves) {
             if (p.cells[j] != '.') { safe = false; break; }
         }
         if (!safe) continue;
-        for (int j = a + delta; j != b; j += delta) {
-            if (checked(play(p, pack(a, j)), p.side)) { safe = false; break; }
-        }
-        if (safe) moves.add(pack(a, b, 5 + n));
+        // Both castles move the King one square. The shared legalAfter
+        // filter checks the final board including the rook relocation.
+        moves.add(pack(a, b, 5 + n));
     }
 }
 
-// The evaluation can visit the same destinations without constructing moves.
-// Empty pawn pushes are included, occupied diagonals are subject to the caller's
-// target filter. A projected piece still blocks its own original square.
+// A landing on a hostile projection captures exactly one real occupant.
+// Friendly projections do not block travel. Only physical pieces stop rays.
+template<class Visit>
+inline bool projectedVictims(const Position& p, int b, int side, Visit visit) {
+    if (cluster[b] < 0) return false;
+    bool any = false;
+    for (int z : zone[cluster[b]]) {
+        char pc = p.cells[z];
+        if (!ours(pc, side ^ 1) || kind(pc) == 'P') continue;
+        any = true;
+        visit(z);
+    }
+    return any;
+}
+
 template<class Add>
 inline void destinations(const Position& p, int side, int a, char k, Add add) {
-    int forward = side ? 2 : 3;
+    if (k == 'P') {
+        int forward = side ? 2 : 3;
+        int limit = (p.fresh & pawnBit[a]) ? initialStride(a, side) : 1;
+        int b = a;
+        for (int step = 0; step < limit; ++step) {
+            b = next[b][forward];
+            if (b < 0 || p.cells[b] != '.' || projectedVictims(p, b, side, [](int) {})) break;
+            add(b, false, b);
+        }
+        for (int dx = 0; dx <= 1; ++dx) {
+            int d = side ? (dx ? 4 : 6) : (dx ? 7 : 5);
+            b = next[a][d];
+            if (b < 0) continue;
+            if (p.cells[b] != '.') add(b, false, b);
+            else if (canIntercept(p, side, b)) add(b, false, p.epPawn);
+            else projectedVictims(p, b, side, [&](int z) { add(b, false, z); });
+        }
+        return;
+    }
     auto project = [&](int origin) {
         bool indirect = origin != a;
-        if (k == 'P') {
-            int one = next[origin][forward];
-            if (one >= 0 && p.cells[one] == '.') add(one, indirect);
-            for (int dx = 0; dx <= 1; ++dx) {
-                int d = side ? (dx ? 4 : 6) : (dx ? 7 : 5);
-                int b = next[origin][d];
-                if (b >= 0 && p.cells[b] != '.') add(b, indirect);
-            }
-            return;
-        }
         int start = k == 'N' ? 8 : k == 'B' ? 4 : 0;
         int end = k == 'N' ? 16 : k == 'R' ? 4 : 8;
         for (int d = start; d < end; ++d) {
             for (int b = next[origin][d]; b >= 0; b = next[b][d]) {
-                add(b, indirect);
+                if (p.cells[b] != '.' ||
+                    !projectedVictims(p, b, side, [&](int z) { add(b, indirect, z); }))
+                    add(b, indirect, b);
                 if (p.cells[b] != '.' || k == 'K' || k == 'N') break;
             }
         }
     };
     project(a);
-    if (zoneOwner[a] == side)
-        for (int z : zone[side]) if (p.cells[z] == '.') project(z);
+    if (cluster[a] >= 0)
+        for (int z : zone[cluster[a]]) if (p.cells[z] == '.') project(z);
 }
 inline bool legalAfter(const Position& child) { return !checked(child, child.side ^ 1); }
 
@@ -220,22 +295,33 @@ template<bool tacticalOnly = false, bool existenceOnly = false>
 inline bool generate(const Position& p, Moves& moves) {
     moves.count = 0;
     if (!tacticalOnly && !existenceOnly) addCastles(p, moves);
-    Byte seen[squares] = {};
+    Byte seen[squares] = {}, remote[squares] = {};
     for (int word = 0; word < 2; ++word) {
         Key occupied = p.occupied[p.side][word];
         while (occupied) {
             int a = word * 64 + __builtin_ctzll(occupied);
             occupied &= occupied - 1;
             char k = kind(p.cells[a]);
-            destinations(p, p.side, a, k, [&](int b, bool projected) {
-                char victim = p.cells[b];
+            destinations(p, p.side, a, k, [&](int b, bool projected, int victimAt) {
+                char victim = p.cells[victimAt];
                 bool promote = promotes(k, b, p.side);
                 if (tacticalOnly && !promote && victim == '.') return;
-                if (seen[b] == a + 1 || !allowedVictim(k, victim, p.side)) return;
-                seen[b] = a + 1;
+                if (!allowedVictim(k, victim, p.side)) return;
+                // Each destination can refer to several different pieces.
+                // Keep the direct route when it duplicates an indirect route.
+                if (seen[b] != a + 1) {
+                    seen[b] = a + 1;
+                    remote[b] = 0;
+                } else if (victimAt == b) return;
+                if (victimAt != b) {
+                    int mask = 1 << ((victimAt / 10 % 2) * 2 + victimAt % 2);
+                    if (remote[b] & mask) return;
+                    remote[b] |= mask;
+                }
+                int removed = victimAt == b ? -1 : victimAt;
                 if (promote) {
-                    for (int i = 1; i <= 4; ++i) moves.add(pack(a, b, i, projected));
-                } else moves.add(pack(a, b, 0, projected));
+                    for (int i = 1; i <= 4; ++i) moves.add(pack(a, b, i, projected, removed));
+                } else moves.add(pack(a, b, 0, projected, removed));
             });
             if (existenceOnly) {
                 for (int i = 0; i < moves.count; ++i)
@@ -252,15 +338,9 @@ inline bool generate(const Position& p, Moves& moves) {
     return false;
 }
 inline bool insufficient(const Position& p) {
+    // A single Bishop or Knight can mate through a Magic Square.
     const auto& o = p.occupied;
-    if (__builtin_popcountll(o[0][0] | o[1][0]) + __builtin_popcountll(o[0][1] | o[1][1]) > 3)
-        return false;
-    int minors = 0;
-    for (char piece : p.cells) {
-        if (piece < 'A' || kind(piece) == 'K') continue;
-        if ((kind(piece) != 'N' && kind(piece) != 'B') || ++minors > 1) return false;
-    }
-    return true;
+    return __builtin_popcountll(o[0][0] | o[1][0]) + __builtin_popcountll(o[0][1] | o[1][1]) == 2;
 }
 enum Result { ongoing, mate, stalemate, material, repetition, fifty };
 inline Result result(const Position& p, bool canMove, bool inCheck, int occurrences) {

@@ -15,13 +15,37 @@ assert.equal([...diagram].filter(p => /[a-z]/i.test(p)).length, 30);
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("#", ".") }));
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("k", ".") }));
 
-// Legal tree counts recorded from the original JS implementation before the C++ port.
+// Opening move trees cross-checked by an independent geometry and attack scan.
 function perft(position, depth) {
   const moves = legalMoves(position);
   if (depth === 1) return moves.length;
   return moves.reduce((sum, move) => sum + perft(applyMove(position, move), depth - 1), 0);
 }
-assert.deepEqual([1, 2, 3].map(depth => perft(initialPosition(), depth)), [35, 1190, 48468]);
+for (const first of ["White", "Black"]) {
+  for (const wizards of [true, false]) {
+    const start = initialPosition({ first, wizards });
+    assert.equal(start.side, first);
+    for (const [name, piece] of [["f2","W"],["f9","w"]])
+      assert.equal(start.cells[at(name)], wizards ? piece : ".");
+    assert.equal(start.cells[at("e9")], ".");
+    assert.equal([...start.cells].filter(p => /[A-Z]/i.test(p)).length, wizards ? 30 : 28);
+    assert.deepEqual([1, 2, 3].map(depth => perft(start, depth)),
+      wizards ? [41, 1677, 76185] : [33, 1087, 39409]);
+  }
+}
+for (let i = 0; i < 100; ++i) {
+  const name = squareName(i);
+  assert.equal(squareIndex(name), /^[abij](1|10)$/.test(name) ? -1 : i);
+}
+for (const invalid of ["a0", "f11", "j01", "k6", "a 9", "e2x", null]) assert.equal(squareIndex(invalid), -1);
+assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("R","W") }));
+assert.throws(() => new AnalysisLine(initialPosition({ first: "unknown" })));
+assert.throws(() => applyMove(initialPosition(), {from:82, to:42}), /Illegal/);
+const blackFirst = new AnalysisLine(initialPosition({ first: "Black", wizards: false }));
+play(blackFirst, "c9", "c6");
+play(blackFirst, "g3", "g5");
+assert.equal(blackFirst.variationPgn(blackFirst.node.id), "1... c6 2. g5");
+
 const root = initialPosition();
 const beforeSearch = JSON.stringify(root);
 for (const m of legalMoves(root)) {
@@ -84,7 +108,8 @@ game = fixture({ e2: "w", d2: "R" });
 assert.equal(game.inCheck, true);
 assert.ok(!has(game, "f1", "e2")); // King cannot capture Wizard
 assert.ok(has(game, "d2", "e2"));  // Rook can capture Wizard to resolve check
-assert.ok(has(game, "f1", "g1"));  // King can step out of check
+assert.ok(!has(game, "f1", "g1")); // The Wizard on e2 projects from f2.
+assert.match(fixture({ e2:"w" }).current.result, /Checkmate/);
 game = fixture({ e8: "w", a3: "R", a5: "R" });
 assert.equal(game.inCheck, true);  // Projected check via empty f8 along f-file
 assert.ok(!has(game, "a3", "a4")); // Cannot ignore check
@@ -92,7 +117,7 @@ assert.ok(has(game, "a5", "f5"));  // Blocking the projected check is legal
 assert.ok(!has(fixture({ e9: "r" }), "f1", "e1")); // King cannot walk into check
 assert.ok(!has(fixture({ f8: "r", f3: "R" }), "f3", "a3")); // Pinned rook cannot expose King
 
-// Friendly Infinitum zones: all pieces, normal pattern from virtual origin, actual square occupied, no chaining.
+// Both clusters project non-pawns of either color. Physical occupancy blocks, no chaining.
 game = fixture({ f2: "R" });
 assert.ok(has(game, "f2", "e6") && has(game, "f2", "e3"));
 assert.equal(game.choices(at("f2"), at("f6"))[0].virtual, false);
@@ -105,17 +130,122 @@ assert.equal(game.side, "Black");
 assert.ok(!has(fixture({ f2: "R", e2: "P", e3: "p" }), "f2", "e6")); // Both e2 & e3 occupied
 assert.ok(has(fixture({ f2: "R", e2: "P" }), "f2", "e6"));           // e3 still vacant
 assert.ok(!has(fixture({ f2: "R", e2: "P", e3: "P", f3: "P" }), "f2", "e6")); // Full zone
-assert.ok(!has(fixture({ f2: "r" }, "Black"), "f2", "e6"));          // Enemy zone gives no boost
+assert.ok(has(fixture({ f2: "r" }, "Black"), "f2", "e6"));           // Opposite cluster
 assert.ok(has(fixture({ f9: "r" }, "Black"), "f9", "e5"));           // Black friendly zone works
 assert.ok(has(fixture({ f2: "R", e3: "p" }), "f2", "e3"));           // Virtual capture inside friendly zone
 assert.ok(has(fixture({ f2: "N", a5: "R" }), "f2", "c4"));
 assert.ok(!has(fixture({ f2: "N", a5: "R" }), "f2", "e3")); // Knight cannot reach e3 via knight movement
 assert.ok(!has(fixture({ f2: "N", a5: "R" }), "f2", "d6")); // Virtual origins never chain
 assert.ok(has(fixture({ f2: "W" }), "f2", "e7"));
-assert.ok(has(fixture({ f2: "P" }), "f2", "e4"));
+assert.ok(!has(fixture({ f2: "P" }), "f2", "e4"));
 assert.ok(has(fixture({ f1: ".", f2: "K", a5: "R" }), "f2", "d4"));
 
-// Pawns: strictly 1-step forward, diagonal capture, promotion on final playable square (never Wizard).
+// Either cluster, direct and projected attacks, blocking and king vulnerability.
+game = fixture({ f2:"B", a5:"R" });
+assert.equal(game.choices(at("f2"), at("c4"))[0].virtual, true); // From e2, opposite color.
+assert.ok(!has(fixture({ f2:"B", e2:"N", e3:"P" }), "f2", "c4"));
+assert.ok(!has(fixture({ f2:"B", d3:"p", e3:"P" }), "f2", "c4")); // Physical blocker.
+assert.ok(has(fixture({ f9:"N", a5:"R" }), "f9", "c7"));
+assert.ok(has(fixture({ e9:"B", a5:"R" }), "e9", "h7"));
+assert.ok(!fixture({ f1:".", f2:"K", e6:"r", e3:"P" }).inCheck);
+game = fixture({ f1:".", f2:"K", e6:"r", a5:"R" });
+assert.ok(game.inCheck); // Only the projection is attacked.
+assert.ok(!has(game, "a5", "a6") && has(game, "a5", "e5"));
+assert.ok(!has(fixture({ f2:"w" }), "f1", "e2")); // King cannot take a projected Wizard.
+assert.ok(!has(fixture({ f1:".", f2:"K", e6:"r" }, "Black"), "e6", "e3")); // No King capture.
+assert.ok(!fixture({ f1:".", d4:"K", f2:"p", a6:"R" }).inCheck); // Pawns never project.
+game = fixture({ e2:"B", f2:"N", e6:"r" }, "Black", { quiet: 31 });
+const captures = game.choices(at("e6"), at("e3"));
+assert.equal(captures.length, 2);
+assert.ok(captures.every(m => m.capture && !m.virtual));
+assert.equal(new Set(captures.map(core.encode)).size, 2);
+assert.equal(game.record(at("e6"), at("e3")), false); // Must choose the real victim.
+for (const square of ["f2","e2"]) {
+  const other = square === "f2" ? "e2" : "f2";
+  const prior = game.current;
+  assert.ok(game.record(at("e6"), at("e3"), "", at(square)));
+  assert.equal(game.current.cells[at("e3")], "r");
+  assert.equal(game.current.cells[at(square)], ".");
+  assert.equal(game.current.cells[at(other)], prior.cells[at(other)]);
+  assert.equal(game.current.quiet, 0);
+  assert.ok(game.current.notation.startsWith("Rxe3@" + square));
+  game.step("first");
+  assert.equal(game.current, prior);
+}
+assert.equal(game.root.children.length, 2);
+game = fixture({ e2:"W", f2:"N", e6:"r" }, "Black");
+assert.ok(game.inCheck);
+assert.deepEqual(game.choices(at("e6"), at("e3")).map(m => m.capture), ["W"]); // Other choice leaves check.
+game = fixture({ f2:"W", e4:"p" }, "Black");
+assert.ok(!has(game, "e4", "e3")); // No straight advance into an enemy projection.
+play(game, "e4", "f3");
+assert.equal(game.current.cells[at("f2")], ".");
+assert.equal(game.current.cells[at("f3")], "p");
+assert.equal(game.current.cells.includes("W"), false);
+game = fixture({ f2:"P", e6:"r" }, "Black");
+assert.equal(game.choices(at("e6"), at("e3"))[0].capture, null);
+game = fixture({ f2:"W", e3:"P", e6:"r", f10:".", j9:"k" }, "Black");
+assert.deepEqual(game.choices(at("e6"), at("e3")).map(m => m.capture), ["P"]);
+assert.ok(!has(game, "e6", "e2"));
+
+// Initial pawn strides, intermediate blockers, and first-move rights after a file change.
+for (const side of ["White","Black"]) {
+  const white = side === "White";
+  const start = new AnalysisLine(initialPosition({ first: side }));
+  for (const [file, rank, steps] of [["c",2,3],["d",3,2],["e",4,1],["f",4,1],["g",3,2],["h",2,3]]) {
+    const from = at(file + (white ? rank : 11 - rank));
+    const destinations = start.legal.filter(m => m.from === from && !m.capture).map(m => m.to);
+    assert.deepEqual(destinations, Array.from({length:steps}, (_,i) => from + (white ? -10 : 10) * (i+1)));
+  }
+}
+game = fixture({ c2:"P", c4:"n", h2:"P", h3:"B", d3:"P", d5:"N" });
+assert.ok(has(game, "c2", "c3") && !has(game, "c2", "c4") && !has(game, "c2", "c5"));
+assert.ok(!has(game, "h2", "h5") && !has(game, "d3", "d5"));
+game = fixture({ c2:"P", d3:"n" });
+play(game, "c2", "d3");
+play(game, "f10", "g10");
+assert.ok(has(game, "d3", "d4") && !has(game, "d3", "d5"));
+assert.notEqual(game.current.key, repetitionKey({ ...game.current, fresh:255 }));
+assert.ok(!has(fixture({ d3:"P" }, "White", {fresh:0}), "d3", "d5"));
+
+// Each passed square is available only on the immediate reply, mirrored for Black.
+for (const white of [true,false]) {
+  const sq = (file, rank) => file + (white ? rank : 11-rank);
+  const us = white ? "P" : "p", them = white ? "p" : "P";
+  for (const [file, start, end, adjacent] of [["c",2,5,"d"],["h",2,4,"g"],["d",3,5,"c"]]) {
+    const pieces = { [sq(file,start)]:us };
+    for (let r = start+2; r <= end; ++r) pieces[sq(adjacent,r)] = them;
+    game = fixture(pieces, white ? "White" : "Black");
+    play(game, sq(file,start), sq(file,end));
+    const jumped = game.current;
+    assert.equal(jumped.epSteps, end-start);
+    assert.notEqual(jumped.key, repetitionKey({ ...jumped, epPawn:0, epSteps:0 }));
+    assert.equal(game.legal.filter(m => m.enPassant).length, end-start-1);
+    for (let r = start+2; r <= end; ++r) {
+      const from = sq(adjacent,r), to = sq(file,r-1);
+      const move = game.choices(at(from), at(to))[0];
+      assert.ok(move.enPassant && move.capture === us && !move.virtual);
+      assert.equal(move.captureAt, at(sq(file,end)));
+      play(game, from, to);
+      assert.equal(game.current.cells[move.captureAt], ".");
+      assert.equal(game.current.cells[at(to)], them);
+      assert.equal(game.current.epSteps, 0);
+      game.step("previous");
+      assert.equal(game.current, jumped);
+    }
+    play(game, sq("f",10), sq("g",10));
+    assert.equal(game.current.epSteps, 0);
+    play(game, sq("f",1), sq("g",1));
+    assert.ok(!game.legal.some(m => m.enPassant));
+  }
+}
+game = fixture({ c2:"P", d5:"p", d1:"R", f10:".", d10:"k" });
+play(game, "c2", "c5"); // d5 is pinned, so no legal interception is retained.
+assert.equal(game.current.epSteps, 0);
+assert.ok(!has(game, "d5", "c4"));
+assert.throws(() => new AnalysisLine({...game.current, epPawn:at("c5"), epSteps:3}));
+
+// Center pawns, diagonal captures and final playable squares (never Wizard).
 game = fixture({ e4: "P", f5: "p" });
 assert.ok(has(game, "e4", "e5") && has(game, "e4", "f5") && !has(game, "e4", "e6") && !has(game, "e4", "e3"));
 for (const file of "abcdefghij") {
@@ -136,19 +266,21 @@ game = fixture({ b8: "P", c9: "r", a9: "q" });
 play(game, "b8", "a9", "R");
 assert.equal(game.current.notation, "bxa9=R");
 
-// Five castling configurations (White & Black) + strict check/attack safety.
+// The two one-step castlings retain their old internal identifiers for replay.
 for (const rank of [1, 10]) {
   const white = rank === 1;
   const side = white ? "White" : "Black";
   const rook = white ? "R" : "r";
   const king = white ? "K" : "k";
-  for (const [id, k, r] of [["K1", "h", "g"], ["K2", "g", "f"], ["Q1", "c", "d"], ["Q2", "d", "e"], ["Q3", "e", "f"]]) {
+  for (const [id, k, r] of [["K2", "g", "f"], ["Q3", "e", "f"]]) {
     game = fixture({ ["c" + rank]: rook, ["h" + rank]: rook }, side);
-    if (id === "K2" || id === "Q3") assert.equal(game.choices(at("f" + rank), at(k + rank)).length, 2);
+    assert.deepEqual(game.legal.filter(m => m.castle).map(m => m.castle), ["K2", "Q3"]);
+    assert.equal(game.choices(at("f" + rank), at(k + rank)).length, 2);
     play(game, "f" + rank, k + rank, id);
     assert.equal(game.current.cells[at(k + rank)], king);
     assert.equal(game.current.cells[at(r + rank)], rook);
     assert.ok(game.current.castled.includes(side));
+    assert.equal(game.current.notation, id === "K2" ? "O-O+" : "O-O-O+");
     assert.equal(game.current.quiet, 1);
     game.go(0);
     assert.ok(game.legal.some(m => m.castle === id));
@@ -182,13 +314,19 @@ game = fixture({ f10: ".", e10: "k", f2: "R", d8: "R", f8: "R" }, "Black");
 assert.equal(game.inCheck, true);
 assert.match(game.current.result, /White wins · Checkmate/);
 
-game = fixture({ f10: ".", c10: "k", e9: "Q" }, "Black");
+assert.match(fixture({ f10: ".", c10: "k", e9: "Q" }, "Black").current.result, /Checkmate/);
+game = fixture({ f10: ".", a9: "k", c8: "Q" }, "Black");
 assert.equal(game.inCheck, false);
 assert.match(game.current.result, /Draw · Stalemate/);
 
 assert.match(fixture({}).current.result, /Insufficient material/);
-assert.match(fixture({ a5: "B" }).current.result, /Insufficient material/);
-assert.match(fixture({ a5: "N" }).current.result, /Insufficient material/);
+for (const [piece, source, king] of [["B","d10","b8"], ["N","g10","a9"]]) {
+  // The minor piece checks via e8 or f8 and covers the remaining escapes.
+  game = fixture({ f1:".", f10:".", c10:"k", [king]:"K", [source]:piece });
+  assert.ok(!game.current.result);
+  play(game, source, "e9");
+  assert.match(game.current.result, /Checkmate/);
+}
 assert.equal(fixture({ a5: "P" }).current.result, undefined);
 assert.equal(fixture({ a5: "W" }).current.result, undefined);
 

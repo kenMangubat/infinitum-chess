@@ -105,8 +105,8 @@ class AnalysisEngine {
     const wanted = Math.min(legal.size, Math.max(1, lines));
     const sign = position.side === "White" ? 1 : -1;
     const same = this.hints.get(line.node);
-    const parent = this.hints.get(line.node.parent)?.find(h =>
-      (h.best & 255) === position.from && ((h.best >>> 8) & 255) === position.to);
+    // The same two squares can encode different victims, promotions or castling.
+    const parent = this.hints.get(line.node.parent)?.find(h => h.best === position.moveCode);
     let hints = same || (parent && legal.has(parent.reply) ?
       [{ best: parent.reply, estimate: -parent.estimate }] : []);
     const roots = [...legal.keys()];

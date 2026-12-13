@@ -1,8 +1,8 @@
-// Official Chess Infinitum board diagram (rank 10 first), matching assets/board/infinitum-boardv1.png.
+// Project starting formation, rank 10 first. The older artwork shows the black Wizard on e9.
 const referenceBoard = {
   rows: [
     "##rnqknr##",
-    "..pbw.bp..",
+    "..pb.wbp..",
     "...p..p...",
     "....pp....",
     "..........",
@@ -16,19 +16,27 @@ const referenceBoard = {
 };
 
 function squareName(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= 100) return null;
   return "abcdefghij"[index % 10] + (10 - Math.floor(index / 10));
 }
 
 const diagram = referenceBoard.rows.join("");
-const zoneSquares = [...referenceBoard.zones].map(name =>
-  (10 - Number(name.slice(1))) * 10 + "abcdefghij".indexOf(name[0]));
+function squareIndex(name) {
+  if (typeof name !== "string" || !/^[a-j](10|[1-9])$/.test(name)) return -1;
+  const index = (10 - Number(name.slice(1))) * 10 + "abcdefghij".indexOf(name[0]);
+  return diagram[index] === "#" ? -1 : index;
+}
+const zoneSquares = [...referenceBoard.zones].map(squareIndex);
 const pieceColor = piece => /[A-Z]/.test(piece) ? "White" : "Black";
 const opposite = side => side === "White" ? "Black" : "White";
 
-function initialPosition() {
+function initialPosition({ first = "White", wizards = true } = {}) {
   return {
-    cells: diagram,
-    side: "White",
+    cells: wizards ? diagram : diagram.replace(/[wW]/g, "."),
+    side: first,
+    fresh: 255,
+    epPawn: 0,
+    epSteps: 0,
     quiet: 0,
     rookRights: [2, 7, 92, 97],
     castled: []
@@ -36,23 +44,43 @@ function initialPosition() {
 }
 
 function validPosition(position) {
-  const { cells, side } = position;
-  return ["White", "Black"].includes(side) && cells.length === 100 &&
+  if (!position) return false;
+  const { cells, side, fresh = 255, epPawn = 0, epSteps = 0 } = position;
+  if (!["White", "Black"].includes(side) || typeof cells !== "string" || cells.length !== 100 ||
+      !Number.isInteger(fresh) || fresh < 0 || fresh > 255 ||
+      !Number.isInteger(position.quiet) || position.quiet < 0 ||
+      !Array.isArray(position.rookRights) || !Array.isArray(position.castled) ||
+      !position.rookRights.every(i => [2, 7, 92, 97].includes(i)) ||
+      !position.castled.every(s => ["White", "Black"].includes(s))) return false;
+  if (epPawn !== 0 || epSteps !== 0) {
+    const step = side === "White" ? 10 : -10;
+    const pawn = side === "White" ? "p" : "P";
+    const start = epPawn - step * epSteps;
+    if (!Number.isInteger(epPawn) || ![2, 3].includes(epSteps) ||
+        position.from !== start || position.to !== epPawn || cells[epPawn] !== pawn ||
+        diagram[start] !== pawn || position.quiet !== 0) return false;
+    for (let i = start; i !== epPawn; i += step) if (cells[i] !== ".") return false;
+  }
+  const valid = cells.split("W").length <= 2 && cells.split("w").length <= 2 &&
     [...cells].every((piece, i) => diagram[i] === "#" ? piece === "#" : /^[.KQRBNWP]$/i.test(piece)) &&
     cells.split("K").length === 2 && cells.split("k").length === 2;
+  if (valid && epSteps) {
+    try { core.load(position); } catch { return false; }
+  }
+  return valid;
 }
 
 function repetitionKey(pos) {
   return JSON.stringify([
     pos.cells,
     pos.side,
-    pos.rookRights,
-    pos.castled.slice().sort()
+    pos.rookRights.slice().sort(),
+    pos.castled.slice().sort(), pos.fresh ?? 255, pos.epPawn ?? 0, pos.epSteps ?? 0
   ]);
 }
 
 function moveNotation(move, legal = []) {
-  if (move.castle) return (move.castle[0] === "K" ? "O-O-" : "O-O-O-") + move.castle[1];
+  if (move.castle) return move.castle[0] === "K" ? "O-O" : "O-O-O";
   const piece = move.piece.toUpperCase();
   const dest = squareName(move.to);
   const capture = move.capture ? "x" : "";
@@ -72,7 +100,8 @@ function moveNotation(move, legal = []) {
       else prefix += squareName(move.from);
     }
   }
-  return prefix + capture + dest + (move.promotion ? "=" + move.promotion : "");
+  const remote = move.captureAt == null || move.enPassant ? "" : "@" + squareName(move.captureAt);
+  return prefix + capture + dest + remote + (move.promotion ? "=" + move.promotion : "");
 }
 
 // Centralized Chess Infinitum move tree owning variations, snapshots, and adjudication.
@@ -83,6 +112,7 @@ class AnalysisLine {
     // A custom diagram cannot retain starting castling rights for absent pieces.
     const rootPos = {
       ...start,
+      fresh: core.load(start),
       rookRights: start.rookRights.filter(i => start.cells[i] === diagram[i] &&
         (i < 10 ? start.cells[5] === "k" : start.cells[95] === "K"))
     };
@@ -148,21 +178,24 @@ class AnalysisLine {
     return this.legal.filter(move => move.from === from && move.to === to);
   }
 
-  record(from, to, choice = "") {
-    const move = this.choices(from, to).find(m => (m.castle || m.promotion || "") === choice);
-    if (!move) return false;
-    const moveKey = from + ":" + to + ":" + choice;
+  record(from, to, choice = "", captureAt) {
+    const matches = this.choices(from, to).filter(m => (m.castle || m.promotion || "") === choice &&
+      (captureAt === undefined || m.captureAt === captureAt));
+    if (matches.length !== 1) return false;
+    const move = matches[0];
+    const moveKey = [from, to, choice, move.captureAt].join(":");
     const existing = this.node.children.find(child => child.moveKey === moveKey);
     if (existing) {
       this.node = existing;
       this.update();
       return true;
     }
-    const next = applyMove(this.current, move);
+    const next = core.apply(this.current, move);
     next.notation = moveNotation(move, this.legal);
     const child = {
       id: this.nextId++,
       ply: this.node.ply + 1,
+      moveNumber: Math.floor((this.node.ply + Number(this.root.pos.side === "Black")) / 2) + 1,
       pos: next,
       parent: this.node,
       children: [],
@@ -268,7 +301,8 @@ class AnalysisLine {
     for (let n = target.children[0]; n; n = n.children[0]) chain.push(n);
     const parts = [];
     for (const n of chain) {
-      if (n.ply % 2 === 1) parts.push(Math.ceil(n.ply / 2) + ". " + n.pos.notation);
+      if (n.parent.pos.side === "White") parts.push(n.moveNumber + ". " + n.pos.notation);
+      else if (!parts.length) parts.push(n.moveNumber + "... " + n.pos.notation);
       else parts.push(n.pos.notation);
     }
     return parts.join(" ");

@@ -54,6 +54,7 @@
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row">
       <h2 id="setup-title"><svg aria-hidden="true"><use href="#computer"/></svg>Play vs Computer</h2>
+      <button data-formation="play" aria-label="Starting position" title="Starting position"><svg aria-hidden="true"><use href="#gear"/></svg></button>
     </div>
     <div class="setup-group">
       <span class="setup-label">Play as</span>
@@ -110,6 +111,19 @@
     <div class="actions setup-actions">
       <button class="primary" id="bot-start">Start game<svg aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
+  </dialog>
+  <dialog id="formation" aria-labelledby="formation-title">
+    <div class="row"><h2 id="formation-title">Starting position</h2></div>
+    <label>First move
+      <select id="first-move">
+        <option>White</option>
+        <option>Black</option>
+        <option>Random</option>
+      </select>
+    </label>
+    <label>Include Wizards<input id="include-wizards" type="checkbox" checked></label>
+    <p id="reset-warning" hidden>This will replace the current analysis and its variations.</p>
+    <div class="actions"><button class="primary" id="use-formation">Apply</button></div>
   </dialog>
   <dialog id="choice" aria-labelledby="choice-title">
     <div class="row"><h2 id="choice-title">Choose move</h2></div>
@@ -198,6 +212,7 @@
         <summary title="Board settings" aria-label="Board settings"><svg><use href="#gear"/></svg></summary>
         <div class="board-menu">
           <button data-flip><svg><use href="#flip"/></svg>Flip board</button>
+          <button data-formation="analysis"><svg aria-hidden="true"><use href="#gear"/></svg>Starting position</button>
           <button id="suggest">Suggest move</button>
         </div>
       </details>

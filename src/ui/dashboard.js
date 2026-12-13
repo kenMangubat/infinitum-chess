@@ -3,7 +3,7 @@ const arrowLayer = document.querySelector(".board-arrows");
 const preview = document.querySelector("#preview");
 const dashboardTitle = document.title;
 const setup = document.querySelector("#setup");
-let line = new AnalysisLine();
+let line = null;
 let human = null;
 let botLevel = 2;
 const engine = new TestingEngine();
@@ -598,8 +598,8 @@ function refreshLine() {
 function moveButton(node, showNum = false) {
   const button = document.createElement("button");
   button.dataset.node = node.id;
-  const turnNum = Math.ceil(node.ply / 2);
-  const white = node.ply % 2 === 1;
+  const turnNum = node.moveNumber;
+  const white = node.parent.pos.side === "White";
   const prefix = showNum ? turnNum + (white ? "." : "...") + " " : "";
   button.textContent = prefix + node.pos.notation;
   button.setAttribute("aria-label", turnNum + ". " + (white ? "White " : "Black ") + node.pos.notation);
@@ -618,7 +618,7 @@ function renderVariations(branches) {
     let curr = start;
     let needNum = true;
     while (curr) {
-      inline.append(moveButton(curr, needNum || curr.ply % 2 === 1));
+      inline.append(moveButton(curr, needNum || curr.parent.pos.side === "White"));
       needNum = false;
       const alts = curr.children.slice(1);
       if (alts.length) {
@@ -656,8 +656,13 @@ function renderMoves() {
   };
 
   let curr = line.root.children[0];
+  if (curr && line.root.pos.side === "Black") {
+    frag.append(makeRow(curr.moveNumber, dots(), moveButton(curr)));
+    if (line.root.children.length > 1) frag.append(renderVariations(line.root.children.slice(1)));
+    curr = curr.children[0];
+  }
   while (curr) {
-    const turnNum = Math.ceil(curr.ply / 2);
+    const turnNum = curr.moveNumber;
     const whiteAlts = curr.parent.children.slice(1);
     const black = curr.children[0];
     const blackAlts = curr.children.slice(1);
@@ -713,7 +718,7 @@ function commit(move, animate = true) {
   } else {
     pendingSlide = null;
   }
-  if (line.record(move.from, move.to, move.castle || move.promotion || "")) {
+  if (line.record(move.from, move.to, move.castle || move.promotion || "", move.captureAt)) {
     if (human && clockState) clockState.position = line.current;
     if (human && clockState && !line.current.result) {
       clockState[mover] += clockState.inc;
@@ -730,12 +735,15 @@ function chooseMove(options, animate = true) {
   if (options.length === 1) return commit(options[0], animate);
   const container = document.querySelector("#choices");
   container.replaceChildren();
-  const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
-  document.querySelector("#choice-title").textContent = options[0].promotion ? "Promote pawn" : "Choose king move";
+  const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight", W: "Wizard" };
+  const shared = options.some(m => m.captureAt != null && !m.enPassant);
+  document.querySelector("#choice-title").textContent = shared ? "Choose a piece to capture" :
+    options[0].promotion ? "Promote pawn" : "Choose king move";
   for (const move of options) {
     const button = document.createElement("button");
-    button.textContent = move.promotion ? names[move.promotion] :
-      move.castle ? "Castle " + move.castle + " · " + moveNotation(move, line.legal) : "King move · " + moveNotation(move, line.legal);
+    button.textContent = shared ? names[move.capture.toUpperCase()] + " on " + squareName(move.captureAt) :
+      move.promotion ? names[move.promotion] :
+      (move.castle ? "Castle" : "King move") + " · " + moveNotation(move, line.legal);
     button.onclick = () => {
       choice.close();
       commit(move, animate);
@@ -864,8 +872,8 @@ function openMoveMenu(button, x, y) {
   closeMoveMenu();
   menuNodeId = id;
   button.classList.add("context-target");
-  const turnNum = Math.ceil(node.ply / 2);
-  moveMenuTitle.textContent = turnNum + (node.ply % 2 === 1 ? ". " : "... ") + node.pos.notation;
+  const turnNum = node.moveNumber;
+  moveMenuTitle.textContent = turnNum + (node.parent.pos.side === "White" ? ". " : "... ") + node.pos.notation;
   const editable = !human;
   moveMenu.querySelector('[data-action="promote"]').hidden = !editable || !line.canPromote(id);
   moveMenu.querySelector('[data-action="main"]').hidden = !editable || line.isMainLine(id);
@@ -1015,8 +1023,47 @@ for (const dialog of document.querySelectorAll("dialog[aria-labelledby]")) {
   };
   dialog.querySelector(".row").append(close);
 }
+const formation = document.querySelector("#formation");
+const firstMove = document.querySelector("#first-move");
+const includeWizards = document.querySelector("#include-wizards");
+const useFormation = document.querySelector("#use-formation");
+const formations = {
+  analysis: { first: "White", wizards: true },
+  play: { first: "White", wizards: true }
+};
+
+function newLine(mode) {
+  const { first, wizards } = formations[mode];
+  const side = first === "Random" ? (Math.random() < 0.5 ? "White" : "Black") : first;
+  return new AnalysisLine(initialPosition({ first: side, wizards }));
+}
+
+for (const button of document.querySelectorAll("[data-formation]")) {
+  button.onclick = () => {
+    const mode = button.dataset.formation;
+    if (human) return;
+    settings.open = false;
+    firstMove.value = formations[mode].first;
+    includeWizards.checked = formations[mode].wizards;
+    document.querySelector("#reset-warning").hidden = mode !== "analysis" || !line.root.children.length;
+    useFormation.textContent = mode === "analysis" ? "Start new analysis" : "Apply";
+    useFormation.onclick = () => {
+      formations[mode] = { first: firstMove.value, wizards: includeWizards.checked };
+      formation.close();
+      if (mode === "analysis") {
+        line = newLine(mode);
+        moves.replaceChildren();
+        refreshLine();
+      }
+    };
+    formation.showModal();
+  };
+}
+
 function openBoard(player = null) {
   human = player;
+  line = newLine(human ? "play" : "analysis");
+  document.querySelector('[data-formation="analysis"]').hidden = !!human;
   flipped = player === "Black";
   preview.classList.toggle("bot-game", !!player);
   const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
@@ -1053,7 +1100,6 @@ document.querySelector("#bot-start").onclick = () => {
   botLevel = Number(setup.querySelector('input[name="level"]:checked')?.value || 2);
   const player = chosenSideBlack() ? "Black" : "White";
   setup.close();
-  line = new AnalysisLine();
   moves.replaceChildren();
   openBoard(player);
 };
@@ -1068,7 +1114,7 @@ preview.onclose = () => {
   clockState = null;
   gameActions.hidden = true;
   clearAnnotations();
-  line = new AnalysisLine();
+  line = null;
   moves.replaceChildren();
   selected = null;
   human = null;

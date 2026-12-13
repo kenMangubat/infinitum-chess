@@ -80,6 +80,7 @@ async function test(browser) {
   await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
   await tap("[data-open=analysis]");
   await page.waitForSelector(".board-arrows polygon");
+  assert.equal(await page.locator('[data-square="15"][data-piece="w"], [data-square="85"][data-piece="W"]').count(), 2);
   await tap("#engine-settings");
   for (const [selector, value] of [["#search-time", 4], ["#threads", 2], ["#multi-lines", 5]]) {
     await page.locator(selector).evaluate((el, value) => {
@@ -104,6 +105,39 @@ async function test(browser) {
   await page.waitForSelector(".board-arrows polygon");
   await tap("#engine-toggle");
   await page.waitForSelector(".board-arrows polygon", { state: "detached" });
+  await tap(".board-settings summary");
+  await tap('[data-formation="analysis"]');
+  await page.waitForSelector("#reset-warning");
+  await page.selectOption("#first-move", "Black");
+  await tap("#include-wizards");
+  await tap("#use-formation");
+  assert.equal(await page.locator("[data-piece]").count(), 28);
+  assert.equal(await page.locator("#moves button").count(), 0);
+  const square = n => '[data-square="' + n + '"]';
+  for (const n of [23,43,87,77,43,53,82,52]) await tap(square(n));
+  assert.equal(await page.locator("#moves .turn-row").first().locator("button").getAttribute("aria-label"), "1. Black d6");
+  await tap(square(53));
+  await tap(square(62) + ".capture");
+  assert.equal(await page.locator(square(52)).getAttribute("data-piece"), null);
+  assert.equal(await page.locator(square(62)).getAttribute("data-piece"), "p");
+  await tap("[data-step=previous]");
+  assert.equal(await page.locator(square(52)).getAttribute("data-piece"), "P");
+
+  // Exercise the actual choice dialog on a square shared by two projections.
+  await page.evaluate(() => {
+    const pos = initialPosition({ first: "Black" });
+    const cells = pos.cells.replace(/[a-z]/gi, ".").split("");
+    Object.assign(cells, { 5:"k", 44:"r", 84:"B", 85:"N", 95:"K" });
+    line = new AnalysisLine({ ...pos, cells: cells.join("") });
+    renderMoves();
+    refreshLine();
+  });
+  await tap(square(44));
+  await tap(square(74) + ".capture");
+  await tap('#choices button:has-text("Knight on f2")');
+  assert.equal(await page.locator(square(85)).getAttribute("data-piece"), null);
+  assert.equal(await page.locator(square(84)).getAttribute("data-piece"), "B");
+  assert.match(await page.locator("#moves [aria-current]").textContent(), /Rxe3@f2/);
   await tap(close);
   await tap("[data-open=setup]");
   await layouts(page, "setup");
@@ -120,6 +154,19 @@ async function test(browser) {
   await tap("#confirm-action");
   await page.waitForSelector("#game-actions", { state: "hidden" });
   await tap(close);
+  await tap("[data-open=setup]");
+  await tap('[data-formation="play"]');
+  assert.equal(await page.locator("#first-move").inputValue(), "White");
+  assert.ok(await page.locator("#include-wizards").isChecked());
+  await page.selectOption("#first-move", "Black");
+  await tap("#include-wizards");
+  await tap("#use-formation");
+  await tap("#bot-start");
+  await page.waitForSelector('#moves button[aria-label^="1. Black"]');
+  assert.equal(await page.locator("[data-piece]").count(), 28);
+  await page.waitForSelector('[data-clock="White"].active');
+  await tap(close);
+  await tap("#confirm-action");
   await page.waitForSelector("[data-open=analysis]");
   assert.deepEqual(errors, []);
 }

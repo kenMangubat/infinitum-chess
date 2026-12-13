@@ -1,6 +1,6 @@
 #include "movement.hpp"
 
-// Narrow WebAssembly interface. JavaScript transfers 104 bytes per position.
+// Narrow WebAssembly interface. JavaScript transfers 107 bytes per position.
 // Only complete moves returned by legal() may be passed to advance().
 using namespace rules;
 Position current;
@@ -13,7 +13,13 @@ void setupBoard() {
     auto* packet = reinterpret_cast<Byte*>(&current);
     initialize(current.cells, packet + 100);
 }
-void readPosition() { load(current); }
+int readPosition() {
+    load(current);
+    if (!current.epSteps) return 1;
+    int start = current.epPawn + (current.side ? 10 : -10) * current.epSteps;
+    return start >= 0 && start < squares && current.epSteps <= initialStride(start, 1-current.side)
+        && hasInterception(current);
+}
 int inCheck(int side) { return checked(current, side); }
 int adjudicate(int canMove, int check, int occurrences) {
     return result(current, canMove, check, occurrences);

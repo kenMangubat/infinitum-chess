@@ -50,7 +50,7 @@ Base totals(const Position& p) {
 Base update(Base b, const Position& p, Move m, const Position& child) {
     if (castle(m)) return totals(child);
     b.change(p.cells[from(m)], from(m), -1);
-    b.change(p.cells[to(m)], to(m), -1);
+    b.change(p.cells[capturedAt(m)], capturedAt(m), -1);
     b.change(child.cells[to(m)], to(m), 1);
     return b;
 }
@@ -103,10 +103,12 @@ int conversion(const Position& p, int stronger) {
     turn.key ^= state(turn);
     int escapes = 0;
     Byte seen[squares] = {};
-    destinations(turn, defender, king, 'K', [&](int b, bool projected) {
-        if (seen[b] || !allowedVictim('K', turn.cells[b], defender)) return;
-        seen[b] = 1;
-        if (legalAfter(play(turn, pack(king, b, 0, projected)))) ++escapes;
+    destinations(turn, defender, king, 'K', [&](int b, bool projected, int victim) {
+        if (seen[b] || !allowedVictim('K', turn.cells[victim], defender)) return;
+        if (legalAfter(play(turn, pack(king, b, 0, projected, victim == b ? -1 : victim)))) {
+            seen[b] = 1;
+            ++escapes;
+        }
     });
     int dx = __builtin_abs(king % 10 - partner % 10);
     int dy = __builtin_abs(king / 10 - partner / 10);
@@ -152,19 +154,19 @@ int evaluate(const Position& p, const Base& b, int beta) {
                 mask &= mask - 1;
                 char k = kind(p.cells[a]);
                 int weight = k == 'N' ? 4 : k == 'B' ? 3 : k == 'R' ? 2 : 1;
-                destinations(p, side, a, k, [&](int j, bool projected) {
-                    if (seen[j] == a + 1) return;
-                    seen[j] = a + 1;
-                    char victim = p.cells[j];
+                destinations(p, side, a, k, [&](int j, bool projected, int victimAt) {
+                    char victim = p.cells[victimAt];
                     if (ours(victim, side)) {
                         if (k != 'K' || kind(victim) != 'W') support[j] = 1;
                         return;
                     }
                     if (!allowedVictim(k, victim, side)) return;
-                    if (victim != '.' && !pressure[j]) {
-                        pressure[j] = 1;
-                        targets[attacked++] = j;
+                    if (victim != '.' && !pressure[victimAt]) {
+                        pressure[victimAt] = 1;
+                        targets[attacked++] = victimAt;
                     }
+                    if (seen[j] == a + 1) return;
+                    seen[j] = a + 1;
                     if (k != 'K') active += weight;
                     if (projected) active += victim != '.' ? 5 : 1;
                     if (k != 'K' && k != 'P' && (j/10 - enemy/10 + 1u) <= 2 &&
@@ -210,7 +212,7 @@ Key rootContext;
 Key visited;
 
 bool tactical(const Position& p, Move m) {
-    return promotion(m) || (!castle(m) && p.cells[to(m)] != '.');
+    return promotion(m) || p.cells[capturedAt(m)] != '.';
 }
 // Static exchange estimate for move ordering and quiescence. Recompute x-rays after every
 // exchange and reject pinned recaptures. Give checking captures, promotions and projections a full search.
@@ -235,16 +237,18 @@ int recapture(const Position& p, int target, int left) {
 int priority(const Position& p, Move m, Move hashMove, const Frame& f) {
     if (m == hashMove) return 1000000;
     if (tactical(p, m)) {
-        int gain = value(p.cells[to(m)]) + (promotion(m) ? value(promotions[option(m)]) : 0);
+        int gain = value(p.cells[capturedAt(m)]) + (promotion(m) ? value(promotions[option(m)]) : 0);
         int cost = value(p.cells[from(m)]);
-        if (gain < cost && cost != value('K') && recapture(play(p, m), to(m), 6) > gain)
+        // An exchange on a cluster can continue on a different square.
+        // Leave it to legal search instead of pruning on a single-square estimate.
+        if (cluster[to(m)] < 0 && gain < cost && cost != value('K') && recapture(play(p, m), to(m), 6) > gain)
             return -50000 + gain - cost;
         return 100000 + 32 * gain - cost;
     }
     if (m == f.killer[0]) return 90000;
     if (m == f.killer[1]) return 80000;
     return history[p.side][from(m)][to(m)] + (castle(m) ? 3000 : 0)
-        + (zoneOwner[to(m)] == p.side ? 600 : 0);
+        + (cluster[to(m)] >= 0 && kind(p.cells[from(m)]) != 'P' ? 600 : 0);
 }
 int mateAdjusted(int score, int ply) {
     return score >= mateBand ? score + ply : score <= -mateBand ? score - ply : score;

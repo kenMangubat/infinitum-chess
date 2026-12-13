@@ -6,9 +6,7 @@ I am developing a Chess Infinitum web application focused exclusively on positio
 
 Chess Infinitum is a chess variant invented by Benjamin B. Lim Jr. (Boojie Lim) in Cebu, Philippines.
 
-The following specification is based on the inventor's patent application, published game descriptions, historical articles, and available rules tutorials.
-
-This is a preliminary source-based ruleset, not a fully certified official tournament rulebook. Unverified rules are explicitly identified.
+This document records the project owner's written specification and clarifications of 13 December 2026. Sections 13 and 14 distinguish the project rules from the available evidence. Tournament certification remains open.
 
 ## 2. Board Geometry
 
@@ -35,21 +33,21 @@ These squares do not exist as playable destinations.
 
 ## 3. Starting Pieces
 
-Each player starts with 15 pieces:
+Each player starts with 14 pieces, or 15 with Wizards enabled.
 
 - 1 King
 - 1 Queen
 - 2 Rooks
 - 2 Knights
 - 2 Bishops
-- 1 Wizard
+- 1 optional Wizard
 - 6 Pawns
 
-Total starting pieces: 30.
+Both sides use the same Wizard setting. Either side can move first, independently of the player’s chosen color.
 
 ## 4. Starting Position
 
-The following coordinate arrangement is a provisional transcription of the reference board and requires final comparison with the official board diagram.
+The owner specified f9 for the Black Wizard, directly in front of the King. The older reference image shows e9. The playable diagram follows the written instruction. Without Wizards both Wizard squares are empty.
 
 ### White
 
@@ -72,7 +70,7 @@ The following coordinate arrangement is a provisional transcription of the refer
 | Rooks | c10, h10 |
 | Knights | d10, g10 |
 | Bishops | d9, g9 |
-| Wizard | e9 |
+| Wizard | f9 |
 | Pawns | c9, d8, e7, f7, g8, h9 |
 
 ### Board Representation
@@ -94,7 +92,7 @@ Symbols:
     a b c d e f g h i j
 
 10  # # r n q k n r # #
- 9  . . p b w . b p . .
+ 9  . . p b . w b p . .
  8  . . . p . . p . . .
  7  . . . . p p . . . .
  6  . . . . . . . . . .
@@ -131,29 +129,13 @@ Moves in an L-shaped pattern and can jump over intervening pieces.
 
 ### Pawn
 
-Generally follows conventional pawn movement, subject to Chess Infinitum-specific exceptions that require further verification.
+Pawns advance toward the opposing end. See sections 8 and 9 for first moves, captures and promotion.
 
 ## 6. Wizard
 
 The Wizard is an additional piece unique to Chess Infinitum.
 
-### Documented Rules
-
-- Each player begins with one Wizard.
-- The Wizard has queen-like movement.
-- It can move horizontally, vertically, and diagonally.
-- The opposing king cannot capture the Wizard.
-- The Wizard can threaten and capture the opposing king, according to published game descriptions.
-- Other opposing pieces can capture the Wizard, according to secondary sources.
-- The Wizard can benefit from friendly Infinitum squares.
-- Pawns cannot promote into Wizards, according to the published game description.
-
-### Rules Requiring Verification
-
-- Whether the Wizard has any additional movement capabilities beyond queen-like movement.
-- Whether the Wizard can jump over intervening pieces under special circumstances.
-- Whether any additional capture restrictions apply.
-- Whether Wizard immunity interacts differently with Infinitum square mechanics.
+The optional Wizard moves and captures like a Queen along unobstructed rays. A King may never capture a Wizard, even through a projection. Other opposing pieces can capture it if the move leaves their King safe. A Wizard can deliver adjacent checkmate without support. Captured Wizards cannot return through promotion or any other move.
 
 ## 7. Infinitum Squares
 
@@ -173,54 +155,21 @@ Chess Infinitum contains two special 2×2 areas.
 - e9
 - f9
 
-These coordinates remain subject to verification against the official board diagram.
+### 7.1. Projection and blocking
 
-### 7.1. Enhanced Mobility
+Either color’s King, Queen, Rook, Bishop, Knight or Wizard in **either** cluster can move and attack from its physical square and each physically empty square in that cluster. Pawns never project. Any physical occupant blocks projection from its square and stops sliding rays. Knights jump normally. The physical source continues to block rays until the move is made. Extra origins never chain.
 
-According to the published game description, a piece occupying its friendly Infinitum area gains additional movement capabilities based on the vacant squares within that area.
+### 7.2. Captures and checks
 
-The piece can potentially perform its normal movement pattern as though it were positioned on another unoccupied square within the same Infinitum area.
+A physically occupied destination is resolved against its actual occupant. An empty destination with enemy projections requires the mover to capture one eligible enemy there. The attacker lands on that destination and removes the selected piece from its physical square. For example, a rook attacking e3 can choose between eligible victims on e2 and f2. Only a physical occupant stops a ray passing through the cluster.
 
-Its actual starting square also remains a possible movement origin.
+A King is in check if any of its physical or projected squares is attacked. Every move is checked after all relocations and removals. Moving a blocker can create a new projection and expose a King.
 
-### 7.2. Occupancy
+### 7.3. Starting example
 
-When only one piece occupies the friendly Infinitum area:
+The White Wizard on f2 projects from e2, e3 and f3. The Black Wizard on f9 projects from e9, e8 and f8. Additional origins disappear as those squares fill.
 
-- The piece has its actual movement origin.
-- Three additional vacant movement origins are potentially available.
-
-When two squares are occupied:
-
-- Two vacant additional origins remain.
-
-When three squares are occupied:
-
-- One vacant additional origin remains.
-
-When all four squares are occupied:
-
-- No additional vacant movement origins remain.
-
-### 7.3. Enemy Occupation
-
-According to secondary descriptions:
-
-- Enemy pieces occupying an Infinitum square reduce the available vacant movement origins.
-- A piece entering the opponent's Infinitum area does not receive the opponent's special movement benefits.
-
-### 7.4. Example
-
-A White rook occupying f2 may potentially generate rook movement from:
-
-- f2, its actual position.
-- e2, if vacant.
-- e3, if vacant.
-- f3, if vacant.
-
-This describes the general mechanic, not a fully verified legal-move algorithm.
-
-### 7.5. Historically Reported Maximum Mobility
+### 7.4. Historically Reported Maximum Mobility
 
 A historical article published in 2005 reports the following theoretical maximum controlled squares:
 
@@ -235,143 +184,42 @@ A historical article published in 2005 reports the following theoretical maximum
 
 These figures have not been independently validated and should not be treated as definitive engine test results.
 
-### 7.6. Unverified Infinitum Edge Cases
-
-- Whether virtual movement origins require an unobstructed path from the actual square.
-- Whether pieces can capture other pieces within their friendly Infinitum area using enhanced movement.
-- Whether pieces can reposition within the Infinitum area without leaving it.
-- Whether the actual starting square becomes vacant during virtual-origin move calculation.
-- Whether pawns receive enhanced movement in the same manner as other pieces.
-- Whether a single move can involve multiple Infinitum areas.
-- How enhanced movement affects attack detection and king safety.
-- Whether occupancy restrictions differ depending on piece type.
-
 ## 8. Pawn Rules
 
-### Documented Information
+White advances toward rank 10 and Black toward rank 1. Every traversed square must be clear. A move or capture permanently uses that pawn’s first-move right, even if the pawn arrives on another pawn’s starting square.
 
-- Each player starts with six pawns.
-- Pawns use a staggered starting formation.
-- Pawns move strictly one square straight forward at a time (no 2-square first move and no *en passant* under the base ruleset) and capture one square diagonally forward.
-- Pawn promotion exists.
-- Promotion into a Wizard is prohibited according to secondary sources.
+| White start | Black start | Initial advance |
+|---|---|---|
+| c2, h2 | c9, h9 | 1, 2 or 3 |
+| d3, g3 | d8, g8 | 1 or 2 |
+| e4, f4 | e7, f7 | 1 |
 
-### Optional House Rules & Rules Requiring Official Verification
+Later advances are one square. Captures go one square diagonally forward. Enemy projections can be captured diagonally and block a straight advance. Pawns occupy their actual square only.
 
-- Optional club/house-rule variation: allowing a double step from the 4th rank (rank 4 for White, rank 7 for Black) or from a starting pawn square (disabled by default in the app).
-- Whether pawns can move backward under Infinitum mechanics.
-- Whether pawns can use virtual origins for forward movement.
-- Whether pawns can use virtual origins for diagonal captures.
-- Whether pawn movement changes inside the opponent's Infinitum area.
+After a two- or three-square opening advance, an adjacent pawn can immediately capture onto a crossed square one diagonal step forward. Remove the advancing pawn from its landing square. After c2–c5, Black can play d4×c3 or d5×c4 if the corresponding pawn is present and the move is safe. After c9–c6, White can play d7×c8 or d6×c7. Any intervening move ends the right.
 
 ## 9. Pawn Promotion
 
-Published secondary descriptions mention promotion upon reaching the ninth or tenth rank.
-
-Promotion to a Wizard is prohibited according to those descriptions.
-
-The irregular board geometry suggests that promotion may occur upon reaching the final playable square of the relevant file. However, this interpretation is not officially verified.
-
-### Potential White Promotion Squares
-
-- a9
-- b9
-- c10
-- d10
-- e10
-- f10
-- g10
-- h10
-- i9
-- j9
-
-### Potential Black Promotion Squares
-
-- a2
-- b2
-- c1
-- d1
-- e1
-- f1
-- g1
-- h1
-- i2
-- j2
-
-These promotion boundaries are inferred from the board geometry and must not be treated as confirmed official rules.
-
-The conventional promotion choices would be:
-
-- Queen
-- Rook
-- Bishop
-- Knight
-
-The complete list of permitted promotion pieces still requires official verification.
+Promote on the last playable square of the destination file, including after a capture. On c–h this is rank 10 for White and 1 for Black. On a, b, i and j the cut corners make it rank 9 for White and 2 for Black. The choices are Queen, Rook, Bishop and Knight only.
 
 ## 10. Castling
 
-A historical article published by Frank Pestaño in 2005 describes five castling configurations in Chess Infinitum.
+The King and participating Rook must be unmoved. Every square between them must be empty, and the King safe before and after the move. The King moves one square, so there is no intermediate King square.
 
-There are two kingside configurations and three queenside configurations.
-
-### White Castling Destinations
-
-| Configuration | King destination | Rook destination |
+| Side | White | Black |
 |---|---|---|
-| Kingside 1 | h1 | g1 |
-| Kingside 2 | g1 | f1 |
-| Queenside 1 | c1 | d1 |
-| Queenside 2 | d1 | e1 |
-| Queenside 3 | e1 | f1 |
+| Kingside | K f1–g1, R h1–f1 | K f10–g10, R h10–f10 |
+| Queenside | K f1–e1, R c1–f1 | K f10–e10, R c10–f10 |
 
-### Black Castling Destinations
-
-The corresponding Black destinations would be:
-
-| Configuration | King destination | Rook destination |
-|---|---|---|
-| Kingside 1 | h10 | g10 |
-| Kingside 2 | g10 | f10 |
-| Queenside 1 | c10 | d10 |
-| Queenside 2 | d10 | e10 |
-| Queenside 3 | e10 | f10 |
-
-Black's destinations are inferred by symmetry.
-
-### Unverified Castling Conditions
-
-- Whether all five configurations remain valid under current tournament rules.
-- Whether the king and rook must never have moved previously.
-- Whether all intervening squares must be vacant.
-- Whether castling is allowed while the king is under attack.
-- Whether the king can castle through attacked squares.
-- Whether the king can castle into an attacked square.
-- Whether the presence of the Wizard affects castling.
-- Whether Infinitum square attacks affect castling eligibility.
+The 2005 article in section 13 describes five historical configurations. Only its second kingside and third queenside configurations match the owner's specification.
 
 ## 11. Winning Conditions
 
-Published game descriptions identify capturing the opponent's king as the objective of Chess Infinitum.
-
-The Wizard's immunity from capture by the opposing king is a documented mechanic.
-
-### Rules Requiring Verification
-
-- Whether conventional checkmate immediately ends the game.
-- Whether the game must continue until the king is physically captured.
-- Whether a player can ignore a check.
-- Whether a king can voluntarily move into an attacked square.
-- Whether two opposing kings can occupy adjacent squares.
-- Whether kings can capture each other.
-- Whether resignation immediately ends the game.
-- Tournament timeout and time-forfeit conditions.
-
-King capture and conventional checkmate are different game-ending mechanisms. The exact official implementation remains unresolved.
+The project uses checkmate. The side to move loses if its King is in check and it has no legal reply. Ignoring check, exposing a King or physically capturing a King is illegal.
 
 ## 12. Draw Conditions
 
-Published game descriptions mention the existence of stalemate, repetition, and move-count-based draws.
+The app adjudicates stalemate, threefold repetition, 100 quiet plies, bare Kings and agreement. A single Bishop or Knight can mate through a Magic Square, so neither is an automatic draw. With Black’s King on c10, White can mate with Kb8 and Bd10–e9 or Ka9 and Ng10–e9.
 
 The exact thresholds and conditions are not yet verified.
 
@@ -418,7 +266,15 @@ Page 15.
 URL:
 https://onlineservices.ipophil.gov.ph/patgazette/IPASJournal/V26N38_Inv_1st.pdf#page=15
 
-### Reference 3 — Chess Infinitum Rules Video
+### Reference 3 — Video evidence
+
+- [Kamatyas, base setup and rules](https://www.youtube.com/watch?v=RE8oR5KRzSo&t=40s). The opening previews around 0:40–1:10 show the cut corners, colored clusters and formations.
+- [Kamatyas, Wizard tutorial and game](https://www.youtube.com/watch?v=RjywkTAFzpo&t=20s). The opening previews show a populated board and piece demonstrations. Gameplay is visible from about 3:40.
+
+The audit inspected YouTube descriptions and timeline preview frames. Those previews do not establish exact coordinates, every move between frames or spoken restrictions. A playable recording or transcript would be needed to verify the full explanations independently.
+
+Additional historical link
+
 
 Chess Infinitum Rules — Part 2.
 
@@ -454,38 +310,21 @@ https://chessmoso.blogspot.com/2005/08/
 
 This source documents historical Infinitum mechanics, maximum piece mobility, and castling configurations. Its rules may differ from current tournament rules.
 
-## 14. Current Verification Status
+## 14. Verification status and project audit
 
-### Documented Core Mechanics
+The [inventor's published patent abstract](https://patents.google.com/patent/PH12021050482A1/en) supports the 92-square board, six pawns per side, four Magic Squares per side, Queen-like Wizard movement, immunity from King capture and Wizard mating ability. The detailed project rules follow the owner's specification and explicit clarifications where the public evidence was inconclusive.
 
-- Modified 92-square board.
-- Six pawns per player.
-- Additional Wizard piece.
-- Queen-like Wizard movement.
-- Wizard immunity from capture by the opposing king.
-- Special Infinitum areas that enhance piece mobility.
-
-### Secondary or Historically Documented Mechanics
-
-- Infinitum occupancy restrictions.
-- Friendly-only Infinitum benefits.
-- Five castling configurations.
-- King capture objective.
-- Promotion restrictions.
-- Existence of draw conditions.
-
-### Unresolved Mechanics
-
-- Exact official starting-position coordinates.
-- Complete legal move generation rules.
-- Infinitum movement edge cases.
-- Pawn double-step rules.
-- En passant.
-- Exact promotion boundaries.
-- Castling eligibility conditions.
-- King safety and check restrictions.
-- Exact victory conditions.
-- Exact draw thresholds.
+| Area | Earlier implementation | Current project rule |
+|---|---|---|
+| Board and formation | Geometry, clusters, pawns and conventional pieces matched. Black Wizard was on e9 and Wizards were mandatory. | f2 and f9, or both absent. Duplicate Wizards are rejected. |
+| First move | White always started. Notation assumed White on odd plies. | White, Black or random starter. Black-first notation begins with 1... |
+| Castling | Five historical configurations. | Two legal configurations with ordinary King moves still selectable. |
+| Pawns | Single pushes only, no first-move history or en passant. Promotion already matched. | Staggered initial strides, mirrored immediate interceptions, preserved promotion. |
+| Projection | Friendly cluster only, including pawns. Empty origins already respected blockers. | Non-pawns of either color in either cluster, no pawn projections. |
+| Captures and checks | Only the physical destination could be captured or checked. | One real victim per projected capture, projected King safety and Wizard immunity. |
+| Draws | A single minor piece ended the game automatically. | Bare Kings only for insufficient material. |
+| History and engine | State keys omitted pawn rights. Evaluation and tactical search assumed captures happened on the destination. | Pawn rights, victim identity and remote material changes follow the move through search, undo and replay. |
+| Interface | No starter or Wizard controls, victim selector or distinct notation. | Both modes expose setup options. Ambiguous captures identify the actual victim square. |
 
 ## 15. Project Vision
 

@@ -349,6 +349,21 @@ button[hidden], .move-menu[hidden] { display: none }
 .session { padding: 8px 14px; color: var(--muted); font-size: 13px }
 .actions { margin-top: 18px; flex-wrap: wrap }
 .actions .primary { margin: 0 0 0 auto }
+#formation { width: min(94%, 360px); padding: 16px 20px }
+#formation label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+#formation select { padding: 7px 12px; font: inherit; border: 1px solid var(--line); border-radius: 8px; background: var(--bg) }
+#formation input { width: 20px; height: 20px; accent-color: #f5c050 }
+#reset-warning { color: var(--muted); font-size: 14px }
+@media (max-width: 360px) {
+  #setup-title { font-size: 16px; gap: 4px }
+  #setup-title svg { display: none }
+}
 #choices { display: grid; gap: 8px; margin-top: 12px }
 #choices button { background: var(--bg); color: var(--ink) }
 #choices button:hover { color: #f5c050 }

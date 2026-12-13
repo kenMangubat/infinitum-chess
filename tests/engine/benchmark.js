@@ -29,7 +29,7 @@ if (args.includes("--baseline")) {
 }
 
 function play(line, m) {
-  assert(m && line.record(m.from, m.to, m.castle || m.promotion || ""), "Illegal search result");
+  assert(m && line.record(m.from, m.to, m.castle || m.promotion || "", m.captureAt), "Illegal search result");
 }
 function search(line, engine, limit, ms = 0) {
   const job = { ...searchPosition(line), module: engine.module };

@@ -56,11 +56,11 @@ assert.equal(replies, 1);
 const start = initialPosition();
 const cells = start.cells.replace(/[a-z]/gi, ".").split("");
 cells[95] = "K";
-cells[84] = "w";
+cells[86] = "w"; // g2 attacks f1 but leaves an escape. A Wizard on e2 now mates via f2.
 cells[5] = "k";
 const immune = new AnalysisLine({ ...start, cells: cells.join("") });
 assert.equal(immune.inCheck, true);
-assert.ok(immune.legal.every(move => move.to !== 84));
+assert.ok(immune.legal.length && immune.legal.every(move => move.to !== 86));
 
 const mateCells = start.cells.replace(/[a-z]/gi, ".").split("");
 mateCells[95] = "K";
@@ -107,9 +107,9 @@ for (const level of [1,2,3]) {
   assert.notEqual(choice.code, core.encode(poison.choices(62, 42)[0]));
   const defense = searchBot(botRequest(threat, level), () => {}, worst);
   const move = threat.legal.find(m => core.encode(m) === defense.code);
-  assert.ok(threat.record(move.from, move.to));
+  assert.ok(threat.record(move.from, move.to, "", move.captureAt));
   for (const reply of threat.legal) {
-    assert.ok(threat.record(reply.from, reply.to));
+    assert.ok(threat.record(reply.from, reply.to, "", reply.captureAt));
     assert.doesNotMatch(threat.current.result || "", /Checkmate/);
     threat.step("previous");
   }
@@ -128,7 +128,7 @@ for (let n = 0; n < 80 && line.legal.length; n++) {
   const choice = searchBot(botRequest(line, 1), () => {}, () => 0.75);
   const candidate = moves.find(m => core.encode(m) === choice.code);
   assert.ok(candidate);
-  assert.ok(line.record(candidate.from, candidate.to, candidate.promotion || candidate.castle || ""));
+  assert.ok(line.record(candidate.from, candidate.to, candidate.promotion || candidate.castle || "", candidate.captureAt));
   const after = line.current;
   line.go(line.cursor - 1);
   assert.equal(line.current, before);
@@ -147,8 +147,12 @@ function orient(pieces, black) {
 }
 function testTactics() {
   const cases = [
-    [{10:"k", 32:"R", 74:"W", 95:"K"}, "projected Wizard"],
-    [{10:"k", 71:"R", 74:"R", 95:"K"}, "projected rook"],
+    // The old a9 king fixtures now also allow direct mates by entering
+    // the far cluster. Keep them and add forced projection-only positions.
+    [{10:"k", 32:"R", 74:"W", 95:"K"}, "far cluster Wizard"],
+    [{10:"k", 71:"R", 74:"R", 95:"K"}, "far cluster rook"],
+    [{50:"k", 12:"R", 74:"W", 95:"K"}, "projected Wizard"],
+    [{20:"k", 71:"R", 74:"R", 95:"K"}, "projected rook"],
     [{80:"k", 71:"R", 74:"N", 95:"K"}, "projected knight"],
     [{19:"k", 17:"P", 28:"R", 95:"K"}, "knight promotion"],
     [{19:"k", 20:"P", 23:"R", 95:"K"}, "a-file promotion"]
@@ -158,11 +162,15 @@ function testTactics() {
       const game = orient(pieces, black);
       const answers = [];
       for (const move of game.legal) {
-        assert(game.record(move.from, move.to, move.promotion || move.castle || ""));
+        assert(game.record(move.from, move.to, move.promotion || move.castle || "", move.captureAt));
         if (game.current.result?.includes("Checkmate")) answers.push(move);
         game.step("previous");
       }
       assert(answers.length > 0, label);
+      if (label.startsWith("far cluster")) {
+        assert(answers.some(m => m.virtual));
+        assert(answers.some(m => !m.virtual && m.to === (black ? 75 : 24)));
+      }
       if (label.startsWith("projected")) assert(answers.every(m => m.virtual));
       if (label === "knight promotion") assert(answers.every(m => m.promotion === "N"));
       const { api } = prepareSearch(searchPosition(game));
@@ -173,13 +181,29 @@ function testTactics() {
       }
     }
   }
+  for (const pieces of [{2:"k", 21:"K", 3:"B"}, {2:"k", 10:"K", 6:"N"}]) {
+    for (const black of [false,true]) {
+      const game = orient(pieces, black);
+      assert(!game.current.result);
+      const { api } = prepareSearch(searchPosition(game));
+      assert.equal(api.iteration(1, 0), black ? -29999 : 29999);
+    }
+  }
   // Quiet setups that late-move reductions used to miss. Prove the solution
   // by trying every defense and every mating reply through the board API.
   const mates = pos => core.moves(pos).some(m => {
     const next = core.apply(pos, m);
     return core.api.inCheck(Number(next.side === "Black")) && core.api.legal() === 0;
   });
-  for (const [king, wizard] of [[2,74], [10,48], [19,33], [39,42], [50,48]]) {
+  // The old first three are now mates in one via the far cluster.
+  for (const [king, wizard] of [[2,74], [10,48], [19,33]]) {
+    for (const black of [false, true]) {
+      const game = orient({95:"K", [king]:"k", [wizard]:"W"}, black);
+      assert(mates(game.current));
+      assert.equal(prepareSearch(searchPosition(game)).api.iteration(1, 0), black ? -29999 : 29999);
+    }
+  }
+  for (const [king, wizard] of [[20,48], [49,32], [70,48], [39,42], [50,39], [50,48]]) {
     for (const black of [false, true]) {
       const game = orient({95:"K", [king]:"k", [wizard]:"W"}, black);
       assert(!mates(game.current));
@@ -188,15 +212,16 @@ function testTactics() {
         const replies = core.moves(after);
         return replies.length && replies.every(r => mates(core.apply(after, r)));
       });
-      assert.equal(solutions.length, 1);
+      assert.equal(solutions.length, king === 50 && wizard === 48 ? 2 : 1);
       const { api } = prepareSearch(searchPosition(game));
       api.iteration(1, 0);
       api.iteration(2, 0);
       assert.equal(api.iteration(3, 0), black ? -29997 : 29997);
-      assert.equal(new Uint32Array(api.memory.buffer, api.variation(), 1)[0], core.encode(solutions[0]));
+      const best = new Uint32Array(api.memory.buffer, api.variation(), 1)[0];
+      assert(solutions.some(m => core.encode(m) === best));
     }
   }
-  console.log("20 enumerated projection, promotion and forced Wizard mate puzzles passed");
+  console.log("36 projection, promotion, minor-piece and Wizard mate positions passed");
 }
 testTactics();
 
@@ -346,6 +371,37 @@ async function testScheduling() {
 
 async function testAnalysis() {
   const search = new AnalysisEngine();
+  // Restrict only the probe roots so the worker must replay both remote
+  // victims and both interceptions, regardless of how it ranks quiet moves.
+  const shared = puzzle({95:"K", 5:"k", 44:"r", 84:"B", 85:"N"}, "Black");
+  const jumped = puzzle({95:"K", 5:"k", 82:"P", 53:"p", 63:"p"}, "White");
+  assert(jumped.record(82, 52));
+  for (const game of [shared, jumped]) {
+    const legal = game.legal.filter(m => m.captureAt != null && (game === jumped || m.to === 74));
+    const expected = Array.from(legal, core.encode);
+    assert.equal(new Set(expected).size, 2);
+    const replies = [];
+    search.request(game, data => replies.push(data), undefined, { lines: 2 });
+    const worker = search.pool[0];
+    worker.initial.roots = expected;
+    for (const message of await runWorker(worker, 2)) worker.send(message);
+    assert.equal(replies.length, 2);
+    for (const { variations } of replies) {
+      assert.deepEqual(new Set(variations.map(v => v.best)), new Set(expected));
+      assert.equal(new Set(variations.map(v => v.continuation[0])).size, 2);
+      for (const v of variations) {
+        assert(legal.includes(v.move));
+        const { from, to, captureAt } = v.move;
+        assert(game.record(from, to, "", captureAt));
+        assert.equal(game.current.cells[captureAt], ".");
+        assert.equal(game.current.notation, v.continuation[0]);
+        assert.equal(game.current.moveCode, v.best);
+        game.step("previous");
+      }
+    }
+    search.cancel();
+  }
+  console.log("Worker replay of projected captures and en passant passed");
   const opening = new AnalysisLine();
   const reports = [], progress = [];
   const report = data => reports.push(data);
@@ -485,7 +541,7 @@ function selfPlay() {
       }
       ++totals[level][loss >= 250 ? 3 : loss >= 120 ? 2 : loss >= 50 ? 1 : 0];
       const move = game.legal.find(m => core.encode(m) === choice.code);
-      assert.ok(move && game.record(move.from, move.to, move.castle || move.promotion || ""));
+      assert.ok(move && game.record(move.from, move.to, move.castle || move.promotion || "", move.captureAt));
     }
     console.log("Levels", white, black, "plies", game.cursor, game.current.result || "sample complete");
   }
