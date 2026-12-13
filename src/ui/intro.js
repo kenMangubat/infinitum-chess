@@ -36,10 +36,17 @@
 
   const tau = Math.PI * 2;
   const random = Math.random;
-  const sparks = Array.from({ length: 1100 }, () => ({
-    angle: random() * tau, latitude: random() * 2 - 1,
-    depth: random(), speed: .5 + random(), size: .35 + random() ** 4 * 1.65
-  }));
+  const compact = Math.min(innerWidth, innerHeight) <= 600;
+  const sparks = Array.from({ length: compact ? 540 : 1100 }, () => {
+    const latitude = random() * 2 - 1;
+    const depth = random();
+    return {
+      angle: random() * tau, latitude, ring: Math.sqrt(1 - latitude ** 2),
+      depth, color: depth > .7 ? "#fff6ca" : "#ffb72b",
+      speed: .5 + random(), size: .35 + random() ** 4 * 1.65
+    };
+  });
+  const trail = Array.from({ length: 20 }, (_, i) => "rgba(255,183,57," + (i / 22) ** 3 + ")");
   const smooth = value => {
     const x = Math.min(1, Math.max(0, value));
     return x * x * (3 - 2 * x);
@@ -47,9 +54,12 @@
 
   let frame, width, height, scale;
   function resize() {
-    const density = Math.min(devicePixelRatio, 1.5);
-    canvas.width = Math.round(innerWidth * density);
-    canvas.height = Math.round(innerHeight * density);
+    const density = Math.min(devicePixelRatio, compact ? 1.25 : 1.5);
+    const w = Math.round(canvas.clientWidth * density);
+    const h = Math.round(canvas.clientHeight * density);
+    if (width && canvas.width === w && canvas.height === h) return;
+    canvas.width = Math.max(1, w);
+    canvas.height = Math.max(1, h);
     scale = Math.min(canvas.width, canvas.height) / 680;
     width = canvas.width / scale;
     height = canvas.height / scale;
@@ -70,12 +80,12 @@
     ctx.scale(1, .48 + .3 * Math.sin(index + time));
     const radius = 143 + 19 * Math.sin(index * 8 + time);
     const angle = time * (1.1 + index * .14) + index * 3;
-    for (let segment = 0; segment < 20; segment++) {
+    ctx.lineWidth = 1.5;
+    for (let segment = 0; segment < trail.length; segment++) {
       ctx.beginPath();
       const start = angle + segment * .19;
       ctx.arc(0, 0, radius, start, start + .193);
-      ctx.strokeStyle = "rgba(255,183,57," + (segment / 22) ** 3 + ")";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = trail[segment];
       ctx.stroke();
     }
     ctx.translate(Math.cos(angle + 3.8) * radius, Math.sin(angle + 3.8) * radius);
@@ -104,16 +114,16 @@
       ctx.restore();
     }
 
+    const brightness = smooth(t * 3) * (1 - smooth(burst));
     for (const p of sparks) {
       const phase = p.angle + t * p.speed + collapse * 2;
-      const ring = Math.sqrt(1 - p.latitude ** 2);
-      const z = Math.sin(phase) * ring;
+      const z = Math.sin(phase) * p.ring;
       const spread = (1 - gather) * 460 * p.depth + burst * 480 * p.speed;
       const r = radius * (.93 + p.depth * .12);
-      const x = Math.cos(phase) * ring * r + Math.cos(p.angle + t) * spread;
+      const x = Math.cos(phase) * p.ring * r + Math.cos(p.angle + t) * spread;
       const y = p.latitude * r + Math.sin(p.angle + t) * spread;
-      ctx.globalAlpha = (.6 + .4 * z) * smooth(t * 3) * (1 - smooth(burst));
-      ctx.fillStyle = p.depth > .7 ? "#fff6ca" : "#ffb72b";
+      ctx.globalAlpha = (.6 + .4 * z) * brightness;
+      ctx.fillStyle = p.color;
       ctx.fillRect(x, y, p.size, p.size);
     }
 

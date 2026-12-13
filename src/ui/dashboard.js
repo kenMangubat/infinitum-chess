@@ -151,7 +151,9 @@ function updateClockDisplay() {
     const box = clocksEl.querySelector('[data-clock="' + side + '"]');
     if (!box) continue;
     const ms = clockState[side];
-    box.querySelector(".clock-time").textContent = formatClock(ms);
+    const label = box.querySelector(".clock-time");
+    const time = formatClock(ms);
+    if (label.textContent !== time) label.textContent = time;
     box.classList.toggle("active", liveGame() && clockState.position.side === side);
     box.classList.toggle("low", ms < 20000);
   }
@@ -204,9 +206,7 @@ function squareCenter(index, boardRect) {
   };
 }
 
-function buildArrowElements(from, to, colorName, opacity = 0.8) {
-  const bRect = board.getBoundingClientRect();
-  if (!bRect.width || !bRect.height) return null;
+function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
   const a = squareCenter(from, bRect);
   const b = squareCenter(to, bRect);
   if (!a || !b || from === to) return null;
@@ -278,26 +278,38 @@ function buildArrowElements(from, to, colorName, opacity = 0.8) {
   return g;
 }
 
+// A board update and several engine replies can arrive in one frame.
+let arrowFrame = null;
 function renderArrows() {
+  if (arrowFrame === null) arrowFrame = requestAnimationFrame(paintArrows);
+}
+
+function paintArrows() {
+  arrowFrame = null;
+  if (!preview.open) return;
+  if (!engineLines.length && !boardArrows.size && !arrowDrag) {
+    arrowLayer.replaceChildren();
+    return;
+  }
   const bRect = board.getBoundingClientRect();
   if (!bRect.width || !bRect.height) return;
-  arrowLayer.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
   const frag = document.createDocumentFragment();
   // Paint the strongest suggestion last, below the player's annotations.
   for (let i = engineLines.length - 1; i >= 0; --i) {
     const { from, to } = engineLines[i].move;
-    const el = i === 0 ? buildArrowElements(from, to, "engine")
-      : buildArrowElements(from, to, "alternative", 0.5);
+    const el = i === 0 ? buildArrowElements(bRect, from, to, "engine")
+      : buildArrowElements(bRect, from, to, "alternative", 0.5);
     if (el) frag.append(el);
   }
   for (const arrow of boardArrows.values()) {
-    const el = buildArrowElements(arrow.from, arrow.to, arrow.color);
+    const el = buildArrowElements(bRect, arrow.from, arrow.to, arrow.color);
     if (el) frag.append(el);
   }
   if (arrowDrag && arrowDrag.to !== null && arrowDrag.to !== arrowDrag.from) {
-    const el = buildArrowElements(arrowDrag.from, arrowDrag.to, arrowDrag.color, 0.58);
+    const el = buildArrowElements(bRect, arrowDrag.from, arrowDrag.to, arrowDrag.color, 0.58);
     if (el) frag.append(el);
   }
+  arrowLayer.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
   arrowLayer.replaceChildren(frag);
 }
 
@@ -321,18 +333,17 @@ function animateSlide(slide) {
     tile.style.setProperty("--sy", dy + "px");
     tile.style.setProperty("--sd", Math.round(duration) + "ms");
     tile.classList.add("sliding");
-    void tile.offsetWidth;
-    tile.classList.add("sliding-run");
-    setTimeout(() => {
-      tile.classList.remove("sliding", "sliding-run");
+    tile.onanimationend = () => {
+      tile.onanimationend = null;
+      tile.classList.remove("sliding");
       tile.style.removeProperty("--sx");
       tile.style.removeProperty("--sy");
       tile.style.removeProperty("--sd");
-    }, duration + 30);
+    };
   }
 }
 
-function renderTile(x, y) {
+function renderTile(x, y, movable) {
   const index = y * 10 + x;
   const piece = line.current.cells[index];
   const editable = interactive() && piece !== "#";
@@ -356,7 +367,7 @@ function renderTile(x, y) {
   }
   if (editable) {
     tile.dataset.index = index;
-    if (line.legal.some(move => move.from === index)) tile.classList.add("movable");
+    if (movable.has(index)) tile.classList.add("movable");
     tile.setAttribute("aria-label", square + (piece === "." ? "" : " " + piece));
     tile.setAttribute("aria-pressed", selected === index);
   }
@@ -364,6 +375,9 @@ function renderTile(x, y) {
 }
 
 function showPosition(black) {
+  drag = null;
+  arrowDrag = null;
+  const movable = new Set(line.legal.map(move => move.from));
   flipped = black;
   evaluation.classList.toggle("flipped", black);
   if (human) {
@@ -383,7 +397,7 @@ function showPosition(black) {
     label(10 - y);
     for (let col = 0; col < 10; col++) {
       const x = black ? 9 - col : col;
-      tiles.append(renderTile(x, y));
+      tiles.append(renderTile(x, y, movable));
     }
   }
   label("");
@@ -392,7 +406,8 @@ function showPosition(black) {
   board.replaceChildren(tiles);
   board.setAttribute("role", interactive() ? "group" : "img");
   board.setAttribute("aria-label", "Chess Infinitum position, " + (black ? "Black" : "White") + " at bottom");
-  requestAnimationFrame(renderArrows);
+  if (selected !== null) selectSquare(selected);
+  renderArrows();
 }
 function updateSession() {
   turn.textContent = line.current.result ||
@@ -512,6 +527,7 @@ function syncAnalysis() {
   enginePanel.classList.add("thinking");
   depthEl.textContent = "Searching…";
   const options = { seconds: searchTime.valueAsNumber, lines: lineCount.valueAsNumber, threads: threadCount.valueAsNumber };
+  let lastProgress = 0;
   analyzer.request(line, data => {
     if (!preview.open || human || analyzedPosition !== line.current) return;
     enginePanel.classList.toggle("thinking", !!data && !data.timedOut && data.depth < AnalysisEngine.maxDepth);
@@ -535,7 +551,12 @@ function syncAnalysis() {
     variationEl.textContent = variationEl.title = engineLines.map(pv =>
       (options.lines > 1 ? scoreLabel(pv.score) + "   " : "") + pv.continuation.join("  ")
     ).join("\n");
-  }, showNodes, options);
+  }, nodes => {
+    const now = performance.now();
+    if (now - lastProgress < 100) return;
+    lastProgress = now;
+    showNodes(nodes);
+  }, options);
 }
 engineToggle.onclick = () => {
   engineToggle.setAttribute("aria-checked", String(engineToggle.getAttribute("aria-checked") !== "true"));
@@ -560,7 +581,11 @@ function refreshLine() {
   const active = moves.querySelector('[data-node="' + line.node.id + '"]');
   if (active) {
     active.setAttribute("aria-current", "step");
-    active.scrollIntoView({ block: "nearest" });
+    // Only scroll notation, even when the phone keyboard or browser bars resize.
+    const row = active.getBoundingClientRect();
+    const list = moves.getBoundingClientRect();
+    if (row.top < list.top) moves.scrollTop += row.top - list.top;
+    else if (row.bottom > list.bottom) moves.scrollTop += row.bottom - list.bottom;
   } else {
     moves.scrollTop = 0;
   }
@@ -655,15 +680,19 @@ function renderMoves() {
 
 function selectSquare(index) {
   selected = index;
-  for (const tile of board.querySelectorAll("[data-index]")) {
-    const square = Number(tile.dataset.index);
-    tile.setAttribute("aria-pressed", square === index);
+  for (const tile of board.querySelectorAll('[aria-pressed="true"], .target, .capture, .suggested')) {
+    tile.setAttribute("aria-pressed", "false");
     tile.classList.remove("target", "capture", "projected", "suggested");
+  }
+  if (index === null) return;
+  board.querySelector('[data-index="' + index + '"]')?.setAttribute("aria-pressed", "true");
+  const targets = new Set(line.legal.filter(move => move.from === index).map(move => move.to));
+  for (const square of targets) {
+    const tile = board.querySelector('[data-index="' + square + '"]');
+    if (!tile) continue;
     const options = line.choices(index, square);
-    if (options.length) {
-      tile.classList.add(options.some(m => m.capture) ? "capture" : "target");
-      if (options.every(m => m.virtual)) tile.classList.add("projected");
-    }
+    tile.classList.add(options.some(m => m.capture) ? "capture" : "target");
+    if (options.every(m => m.virtual)) tile.classList.add("projected");
   }
 }
 
@@ -767,7 +796,7 @@ board.onpointermove = event => {
   const dx = event.clientX - drag.x;
   const dy = event.clientY - drag.y;
   if (!suppressClick) {
-    if (Math.hypot(dx, dy) < 5) return;
+    if (Math.hypot(dx, dy) < (event.pointerType === "touch" ? 8 : 5)) return;
     suppressClick = true;
     cancelBot();
     selectSquare(Number(drag.tile.dataset.index));
@@ -810,12 +839,16 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
   drag.tile.style.removeProperty("--dx");
   drag.tile.style.removeProperty("--dy");
   drag = null;
-  if (!suppressClick || event.type !== "pointerup") return;
+  if (!suppressClick) return;
+  if (event.type !== "pointerup") return selectSquare(null);
   const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-index]");
   if (target && line.choices(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), false);
   else selectSquare(null);
 };
-window.addEventListener("resize", () => { if (preview.open) renderArrows(); });
+// The board can resize independently of the window (especially during rotation).
+new ResizeObserver(() => {
+  if (preview.open && arrowFrame === null) paintArrows();
+}).observe(board);
 
 function closeMoveMenu() {
   if (moveMenu.hidden) return;
@@ -1000,7 +1033,6 @@ function openBoard(player = null) {
     startClocks(selectedTc);
   }
   refreshLine();
-  moves.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" });
 }
 
 function chosenSideBlack() {
@@ -1027,6 +1059,7 @@ document.querySelector("#bot-start").onclick = () => {
 };
 preview.onclose = () => {
   document.title = dashboardTitle;
+  drag = null;
   expandEngineSettings(false);
   stopAnalysis();
   closeMoveMenu();
