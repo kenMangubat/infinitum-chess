@@ -108,8 +108,8 @@ game = fixture({ e2: "w", d2: "R" });
 assert.equal(game.inCheck, true);
 assert.ok(!has(game, "f1", "e2")); // King cannot capture Wizard
 assert.ok(has(game, "d2", "e2"));  // Rook can capture Wizard to resolve check
-assert.ok(!has(game, "f1", "g1")); // The Wizard on e2 projects from f2.
-assert.match(fixture({ e2:"w" }).current.result, /Checkmate/);
+assert.ok(has(game, "f1", "g1"));  // Black Wizard cannot project from White's Magic Square e2
+assert.match(fixture({ f10: ".", c10: "k", d8: "W" }).current.result || "", /^$/);
 game = fixture({ e8: "w", a3: "R", a5: "R" });
 assert.equal(game.inCheck, true);  // Projected check via empty f8 along f-file
 assert.ok(!has(game, "a3", "a4")); // Cannot ignore check
@@ -117,7 +117,7 @@ assert.ok(has(game, "a5", "f5"));  // Blocking the projected check is legal
 assert.ok(!has(fixture({ e9: "r" }), "f1", "e1")); // King cannot walk into check
 assert.ok(!has(fixture({ f8: "r", f3: "R" }), "f3", "a3")); // Pinned rook cannot expose King
 
-// Both clusters project non-pawns of either color. Physical occupancy blocks, no chaining.
+// Only the owning side's non-pawns project in their own cluster. Physical occupancy blocks, no chaining.
 game = fixture({ f2: "R" });
 assert.ok(has(game, "f2", "e6") && has(game, "f2", "e3"));
 assert.equal(game.choices(at("f2"), at("f6"))[0].virtual, false);
@@ -130,7 +130,7 @@ assert.equal(game.side, "Black");
 assert.ok(!has(fixture({ f2: "R", e2: "P", e3: "p" }), "f2", "e6")); // Both e2 & e3 occupied
 assert.ok(has(fixture({ f2: "R", e2: "P" }), "f2", "e6"));           // e3 still vacant
 assert.ok(!has(fixture({ f2: "R", e2: "P", e3: "P", f3: "P" }), "f2", "e6")); // Full zone
-assert.ok(has(fixture({ f2: "r" }, "Black"), "f2", "e6"));           // Opposite cluster
+assert.ok(!has(fixture({ f2: "r" }, "Black"), "f2", "e6"));          // Black cannot use White's Magic Squares
 assert.ok(has(fixture({ f9: "r" }, "Black"), "f9", "e5"));           // Black friendly zone works
 assert.ok(has(fixture({ f2: "R", e3: "p" }), "f2", "e3"));           // Virtual capture inside friendly zone
 assert.ok(has(fixture({ f2: "N", a5: "R" }), "f2", "c4"));
@@ -140,18 +140,19 @@ assert.ok(has(fixture({ f2: "W" }), "f2", "e7"));
 assert.ok(!has(fixture({ f2: "P" }), "f2", "e4"));
 assert.ok(has(fixture({ f1: ".", f2: "K", a5: "R" }), "f2", "d4"));
 
-// Either cluster, direct and projected attacks, blocking and king vulnerability.
+// Own-cluster projection, blocking, king vulnerability, and opponent-cluster exclusion.
 game = fixture({ f2:"B", a5:"R" });
 assert.equal(game.choices(at("f2"), at("c4"))[0].virtual, true); // From e2, opposite color.
 assert.ok(!has(fixture({ f2:"B", e2:"N", e3:"P" }), "f2", "c4"));
 assert.ok(!has(fixture({ f2:"B", d3:"p", e3:"P" }), "f2", "c4")); // Physical blocker.
-assert.ok(has(fixture({ f9:"N", a5:"R" }), "f9", "c7"));
-assert.ok(has(fixture({ e9:"B", a5:"R" }), "e9", "h7"));
+assert.ok(!has(fixture({ f9:"N", a5:"R" }), "f9", "c7"));         // White cannot use Black's Magic Squares
+assert.ok(!has(fixture({ e9:"B", a5:"R" }), "e9", "h7"));         // White cannot use Black's Magic Squares
 assert.ok(!fixture({ f1:".", f2:"K", e6:"r", e3:"P" }).inCheck);
 game = fixture({ f1:".", f2:"K", e6:"r", a5:"R" });
 assert.ok(game.inCheck); // Only the projection is attacked.
 assert.ok(!has(game, "a5", "a6") && has(game, "a5", "e5"));
-assert.ok(!has(fixture({ f2:"w" }), "f1", "e2")); // King cannot take a projected Wizard.
+assert.ok(!fixture({ f1:".", f9:"K", e5:"r" }).inCheck); // White King on Black's Magic Square does not project vulnerability
+assert.ok(!has(fixture({ f1:".", e10:"K", f10:".", a5:"k", f9:"w" }), "e10", "e9")); // King cannot take a projected Wizard.
 assert.ok(!has(fixture({ f1:".", f2:"K", e6:"r" }, "Black"), "e6", "e3")); // No King capture.
 assert.ok(!fixture({ f1:".", d4:"K", f2:"p", a6:"R" }).inCheck); // Pawns never project.
 game = fixture({ e2:"B", f2:"N", e6:"r" }, "Black", { quiet: 31 });
@@ -325,11 +326,11 @@ assert.equal(game.inCheck, false);
 assert.match(game.current.result, /Draw · Stalemate/);
 
 assert.match(fixture({}).current.result, /Insufficient material/);
-for (const [piece, source, king] of [["B","d10","b8"], ["N","g10","a9"]]) {
-  // The minor piece checks via e8 or f8 and covers the remaining escapes.
-  game = fixture({ f1:".", f10:".", c10:"k", [king]:"K", [source]:piece });
+for (const [piece, source, king] of [["B","d1","b3"], ["N","g1","a2"]]) {
+  // The minor piece checks via its own Magic Square (e2/e3/f3) and covers the remaining escapes.
+  game = fixture({ f1:".", f10:".", c1:"k", [king]:"K", [source]:piece });
   assert.ok(!game.current.result);
-  play(game, source, "e9");
+  play(game, source, "e2");
   assert.match(game.current.result, /Checkmate/);
 }
 assert.equal(fixture({ a5: "P" }).current.result, undefined);

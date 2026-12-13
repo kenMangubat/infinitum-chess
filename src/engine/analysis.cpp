@@ -248,7 +248,7 @@ int priority(const Position& p, Move m, Move hashMove, const Frame& f) {
     if (m == f.killer[0]) return 90000;
     if (m == f.killer[1]) return 80000;
     return history[p.side][from(m)][to(m)] + (castle(m) ? 3000 : 0)
-        + (cluster[to(m)] >= 0 && kind(p.cells[from(m)]) != 'P' ? 600 : 0);
+        + (cluster[to(m)] == p.side && kind(p.cells[from(m)]) != 'P' ? 600 : 0);
 }
 int mateAdjusted(int score, int ply) {
     return score >= mateBand ? score + ply : score <= -mateBand ? score - ply : score;

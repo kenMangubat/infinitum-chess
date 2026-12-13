@@ -157,7 +157,7 @@ inline Position play(const Position& p, Move m) {
 }
 
 // Physical occupants block rays. Empty cluster cells are additional
-// origins for non-pawns of either color in that cluster.
+// origins only for non-pawns belonging to that cluster's owner (0=White, 1=Black).
 inline bool attacks(char k, int d, bool adjacent, int side) {
     if (d >= 8) return k == 'N';
     if (k == 'K') return adjacent;
@@ -176,7 +176,7 @@ inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit
                 if (ours(ch, enemy) && attacks(kind(ch), d, j == first, enemy) && visit(j, false)) return true;
                 break;
             }
-            if (cluster[j] >= 0) {
+            if (cluster[j] == enemy) {
                 for (int z : zone[cluster[j]]) {
                     char piece = p.cells[z];
                     if (ours(piece, enemy) && kind(piece) != 'P' && attacks(kind(piece), d, j == first, enemy) && visit(z, true)) return true;
@@ -194,7 +194,7 @@ inline bool checked(const Position& p, int side) {
     };
     int king = p.king[side];
     if (attacked(king)) return true;
-    if (cluster[king] >= 0)
+    if (cluster[king] == side)
         for (int z : zone[cluster[king]])
             if (p.cells[z] == '.' && attacked(z)) return true;
     return false;
@@ -244,7 +244,7 @@ inline void addCastles(const Position& p, Moves& moves) {
 // Friendly projections do not block travel. Only physical pieces stop rays.
 template<class Visit>
 inline bool projectedVictims(const Position& p, int b, int side, Visit visit) {
-    if (cluster[b] < 0) return false;
+    if (cluster[b] != (side ^ 1)) return false;
     bool any = false;
     for (int z : zone[cluster[b]]) {
         char pc = p.cells[z];
@@ -290,7 +290,7 @@ inline void destinations(const Position& p, int side, int a, char k, Add add) {
         }
     };
     project(a);
-    if (cluster[a] >= 0)
+    if (cluster[a] == side)
         for (int z : zone[cluster[a]]) if (p.cells[z] == '.') project(z);
 }
 inline bool legalAfter(const Position& child) { return !checked(child, child.side ^ 1); }

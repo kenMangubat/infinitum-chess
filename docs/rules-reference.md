@@ -157,7 +157,7 @@ Chess Infinitum contains two special 2×2 areas.
 
 ### 7.1. Projection and blocking
 
-Either color’s King, Queen, Rook, Bishop, Knight or Wizard in **either** cluster can move and attack from its physical square and each physically empty square in that cluster. Pawns never project. Any physical occupant blocks projection from its square and stops sliding rays. Knights jump normally. The physical source continues to block rays until the move is made. Extra origins never chain.
+A player's King, Queen, Rook, Bishop, Knight or Wizard in **their own** Magic Square cluster (`e2, f2, e3, f3` for White; `e8, f8, e9, f9` for Black) can move and attack from its physical square and each physically empty square in that cluster. An opponent's piece inside your Magic Squares cannot use or project through them (it only occupies its physical square and blocks your projections from that square). Pawns never project. Any physical occupant blocks projection from its square and stops sliding rays. Knights jump normally. The physical source continues to block rays until the move is made. Extra origins never chain.
 
 ### 7.2. Captures and checks
 
@@ -320,7 +320,7 @@ The [inventor's published patent abstract](https://patents.google.com/patent/PH1
 | First move | White always started. Notation assumed White on odd plies. | White, Black or random starter. Black-first notation begins with 1... |
 | Castling | Five historical configurations. | Two legal configurations with ordinary King moves still selectable. |
 | Pawns | Single pushes only, no first-move history or en passant. Promotion already matched. | Staggered initial strides, mirrored immediate interceptions, preserved promotion. |
-| Projection | Friendly cluster only, including pawns. Empty origins already respected blockers. | Non-pawns of either color in either cluster, no pawn projections. |
+| Projection | Friendly cluster only, including pawns. Empty origins already respected blockers. | Own Magic Square cluster only (`e2,f2,e3,f3` for White; `e8,f8,e9,f9` for Black), non-pawns only; opponents cannot project through your Magic Squares. |
 | Captures and checks | Only the physical destination could be captured or checked. | One real victim per projected capture, projected King safety and Wizard immunity. |
 | Draws | A single minor piece ended the game automatically. | Bare Kings only for insufficient material. |
 | History and engine | State keys omitted pawn rights. Evaluation and tactical search assumed captures happened on the destination. | Pawn rights, victim identity and remote material changes follow the move through search, undo and replay. |
