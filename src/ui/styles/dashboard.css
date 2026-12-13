@@ -693,75 +693,124 @@ body:has(#preview.analysis[open]) { overflow: hidden }
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
     gap: 6px;
-    padding: max(6px, env(safe-area-inset-top)) 6px max(6px, env(safe-area-inset-bottom));
+    padding: max(4px, env(safe-area-inset-top)) 4px max(4px, env(safe-area-inset-bottom));
   }
-  .analysis .board-frame { width: min(100%, max(192px, 100dvh - 260px)) }
+  .analysis .board-frame { --axis: 13px; width: min(100%, max(192px, 100dvh - 250px)) }
   .evaluating .preview-controls { margin-left: -16px }
   .analysis .preview-controls { grid-area: 2 / 1; height: 100% }
-  /* Lichess-style mobile portrait layout for Play vs Computer: large board, clocks, compact bottom bar. */
+  /* Full-bleed Lichess-style mobile portrait layout for Play vs Computer. */
   #preview.bot-game[open] {
+    --player-row: 44px;
     grid-template-rows: auto auto minmax(0, 1fr) auto;
-    gap: 4px;
+    gap: 0;
+    padding: env(safe-area-inset-top) 0 0;
     align-items: center;
+    background: #0d1016;
   }
   #preview.bot-game .preview-controls { display: contents }
   #preview.bot-game .row {
     grid-row: 1;
-    padding: 2px 4px 2px 8px;
+    padding: 4px 6px 0 14px;
     border-bottom: 0;
+    background: #141923;
   }
+  #preview.bot-game #preview-title { font-size: 16px; font-weight: 700; letter-spacing: -.2px }
   #preview.bot-game .session {
     grid-row: 2;
-    padding: 0 8px 2px;
-    border-bottom: 0;
-    font-size: 13px;
+    padding: 0 14px 6px;
+    border-bottom: 1px solid #ffffff12;
+    background: #141923;
+    font-size: 12px;
+    color: #9aa4b6;
   }
   #preview.bot-game .board-frame {
+    --axis: 11px;
     grid-area: 3 / 1;
-    width: min(100%, max(192px, 100dvh - 186px));
+    width: min(100%, max(200px, calc(100dvh - 116px - 2 * var(--player-row))));
     margin-block: var(--player-row);
   }
-  #preview.bot-game .clock { left: 0 }
+  #preview.bot-game .board { font-size: 9px; color: #7c879c }
+  #preview.bot-game .clock {
+    left: 0;
+    right: 0;
+    padding: 0 10px;
+    gap: 8px;
+  }
+  #preview.bot-game .clock img {
+    width: 28px;
+    height: 28px;
+    padding: 2px;
+    border-radius: 8px;
+    background: #d5dce8;
+  }
+  #preview.bot-game .clock.active img { outline: 2px solid #f5c050; outline-offset: 1px }
+  #preview.bot-game .clock-player { font-size: 16px; font-weight: 700 }
+  #preview.bot-game .clock-side { font-size: 12px; color: #8c96a9 }
+  #preview.bot-game .clock-time {
+    font-size: 22px;
+    line-height: 1.35;
+    min-width: 4.2em;
+    padding: 2px 10px;
+    border-radius: 8px;
+    background: #1d232f;
+  }
+  #preview.bot-game .clock.active .clock-time { background: #f5c050; color: #12151c }
+  #preview.bot-game .clock.low.active .clock-time { background: #aa303a; color: #fff }
   #preview.bot-game .notation {
     grid-row: 4;
     flex-direction: row;
-    align-items: center;
+    align-items: stretch;
     gap: 6px;
     min-height: 0;
-    padding: 6px 2px 0;
-    border-top: 1px solid var(--line);
+    padding: 6px 8px max(6px, env(safe-area-inset-bottom));
+    background: #141923;
+    border-top: 1px solid #ffffff12;
   }
   #preview.bot-game .columns,
   #preview.bot-game #moves { display: none }
   #preview.bot-game #game-actions:not([hidden]) {
     display: flex;
-    gap: 4px;
+    gap: 6px;
     padding: 0;
     border: 0;
   }
   #preview.bot-game #game-actions button {
-    padding: 8px 10px;
-    font-size: 13px;
-    gap: 4px;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 54px;
+    min-height: 46px;
+    padding: 5px 8px;
+    border-radius: 10px;
+    background: #1d232f;
+    font-size: 11px;
+    font-weight: 600;
   }
+  #preview.bot-game #game-actions svg { width: 17px; height: 17px }
   #preview.bot-game #play-again:not([hidden]) {
     margin: 0;
-    padding: 8px 12px;
-    min-height: 36px;
+    padding: 6px 14px;
+    min-height: 46px;
+    border-radius: 10px;
+    background: #f5c05020;
+    border: 1px solid #f5c05055;
     font-size: 13px;
+    font-weight: 600;
   }
   #preview.bot-game .navigation {
-    margin-left: auto;
-    display: flex;
-    gap: 4px;
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
     padding: 0;
     border: 0;
   }
   #preview.bot-game .navigation button {
-    min-width: 38px;
-    padding: 9px 10px;
-    background: #232934;
+    min-height: 46px;
+    padding: 0;
+    border-radius: 10px;
+    background: #1d232f;
   }
+  #preview.bot-game .navigation svg { width: 20px; height: 20px }
 }
 /* Keep the move list scrollable independently of the controls. */
 @container (height < 520px) {
@@ -793,10 +842,12 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   #engine-toggle { font-size: 0; gap: 0; padding-inline: 4px }
   .bot-game #preview-title { font-size: 13px }
 }
-@media (max-height: 310px), (max-height: 530px) and (orientation: portrait) {
-  .bot-game { --player-row: 30px }
-  .clock { left: 0; gap: 3px }
+@media (max-height: 310px), (max-height: 560px) and (orientation: portrait) {
+  .bot-game, #preview.bot-game[open] { --player-row: 36px }
+  .clock { left: 0; gap: 5px }
   .clock-side { display: none }
+  #preview.bot-game .clock img { width: 24px; height: 24px }
+  #preview.bot-game .clock-time { font-size: 20px }
 }
 @media (max-width: 760px) {
   .brand { width: min(42vw, 20dvh, 180px) }
