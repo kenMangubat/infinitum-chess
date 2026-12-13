@@ -69,17 +69,17 @@
     gctx.fillRect(0, 0, size, size);
     return sprite;
   }
-  const ambientSprite = makeGlow(128, [[0,"#ff960055"], [.5,"#b75a001f"], [1,"#bf610000"]]);
-  const orbSprite = makeGlow(128, [[0,"#ffd24c99"], [.44,"#ff950038"], [.52,"#ffac2390"],
+  const ambientSprite = makeGlow(256, [[0,"#ff960055"], [.5,"#b75a001f"], [1,"#bf610000"]]);
+  // 512px keeps the thin .52-.55 orb shell crisp without bilinear blur.
+  const orbSprite = makeGlow(512, [[0,"#ffd24c99"], [.44,"#ff950038"], [.52,"#ffac2390"],
     [.535,"#fff6a8"], [.55,"#ffac2370"], [1,"#ff840000"]]);
-  const headSprite = makeGlow(32, [[0,"#fff9cf"], [.22,"#ffb32e"], [1,"#ff970000"]]);
-  const coreSprite = makeGlow(96, [[0,"#fffce3"], [.2,"#ffd251bf"], [1,"#ff900000"]]);
-  const flareSprite = makeGlow(96, [[0,"#fffdda"], [.25,"#ffc04770"], [1,"#ffa02200"]]);
+  const headSprite = makeGlow(64, [[0,"#fff9cf"], [.22,"#ffb32e"], [1,"#ff970000"]]);
+  const coreSprite = makeGlow(256, [[0,"#fffce3"], [.2,"#ffd251bf"], [1,"#ff900000"]]);
+  const flareSprite = makeGlow(256, [[0,"#fffdda"], [.25,"#ffc04770"], [1,"#ffa02200"]]);
 
   let frame, width, height, scale;
   function resize() {
-    // Phones fill-rate limit on full-screen additive glows, so keep the canvas at CSS resolution.
-    const density = Math.min(devicePixelRatio, compact ? 1 : 1.5);
+    const density = Math.min(devicePixelRatio, compact ? 1.5 : 2);
     const w = Math.round(canvas.clientWidth * density);
     const h = Math.round(canvas.clientHeight * density);
     if (width && canvas.width === w && canvas.height === h) return;
