@@ -40,10 +40,15 @@
     <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 5 15 0v10c-6 5-10-5-15 0"/></symbol>
     <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 1.8 8"/></symbol>
     <symbol id="first" viewBox="0 0 24 24"><path d="M5 5v14M19 5l-8 7 8 7"/></symbol>
+    <symbol id="board-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+    <symbol id="gameplay-icon" viewBox="0 0 24 24"><path d="M8 20h8M9 17h6l-1-6 3-3-2-3-3 2-3-2-2 3 3 3-1 6Z"/></symbol>
   </svg>
   <main aria-label="Dashboard">
     <img class="hero" src="assets/hero-scene.png" width="1774" height="887" alt="">
     <img class="brand" src="assets/infinitumlogo.png" width="320" height="100" alt="Chess Infinitum">
+    <button class="dash-settings" data-open="settings" aria-label="Settings" title="Settings">
+      <svg aria-hidden="true"><use href="#gear"/></svg><span>Settings</span>
+    </button>
     <section class="modes" aria-label="Game modes">
       <button data-open="setup">
         <svg><use href="#computer"/></svg>Play vs Computer<svg><use href="#arrow"/></svg>
@@ -112,6 +117,171 @@
     </div>
     <div class="actions setup-actions">
       <button class="primary" id="bot-start">Start game<svg aria-hidden="true"><use href="#arrow"/></svg></button>
+    </div>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-title">
+    <div class="row settings-header">
+      <h2 id="settings-title"><svg aria-hidden="true"><use href="#gear"/></svg>Settings</h2>
+      <div class="settings-search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <input type="search" id="settings-search" placeholder="Search" aria-label="Search settings" autocomplete="off" aria-controls="settings-results">
+        <div id="settings-results" hidden></div>
+      </div>
+    </div>
+    <div class="settings-body">
+      <nav class="settings-nav" role="tablist" aria-label="Settings sections">
+        <button role="tab" id="tab-board" aria-selected="true" aria-controls="panel-board" data-settings-tab="board" autofocus>
+          <svg aria-hidden="true"><use href="#board-icon"/></svg>Board &amp; Pieces
+        </button>
+        <button role="tab" id="tab-gameplay" aria-selected="false" aria-controls="panel-gameplay" data-settings-tab="gameplay">
+          <svg aria-hidden="true"><use href="#gameplay-icon"/></svg>Gameplay
+        </button>
+      </nav>
+      <div class="settings-content">
+        <section id="panel-board" role="tabpanel" aria-labelledby="tab-board">
+          <div class="settings-intro">
+            <h3>Board &amp; Pieces</h3>
+            <p>Customize your board for analysis and games against the computer.</p>
+          </div>
+          <div class="board-customizer">
+            <div class="appearance">
+              <div class="subtabs" role="tablist" aria-label="Appearance">
+                <button role="tab" id="sub-boards" aria-selected="true" aria-controls="pane-boards" data-subtab="boards">Boards</button>
+                <button role="tab" id="sub-pieces" aria-selected="false" aria-controls="pane-pieces" data-subtab="pieces">Pieces</button>
+                <button role="tab" id="sub-background" aria-selected="false" aria-controls="pane-background" data-subtab="background">Background</button>
+                <button role="tab" id="sub-presets" aria-selected="false" aria-controls="pane-presets" data-subtab="presets">Presets</button>
+              </div>
+              <div class="subpanel" id="pane-boards" role="tabpanel" aria-labelledby="sub-boards" data-subpanel="boards">
+                <div id="board-themes" class="theme-grid" role="radiogroup" aria-label="Board theme"></div>
+              </div>
+              <div class="subpanel" id="pane-pieces" role="tabpanel" aria-labelledby="sub-pieces" data-subpanel="pieces" hidden>
+                <div class="piece-set-card">
+                  <strong>Classic Infinitum</strong>
+                  <div id="piece-gallery" class="theme-preview" role="img" aria-label="White and Black pieces including both Wizards"></div>
+                  <p>The same piece set is used in both modes.</p>
+                </div>
+              </div>
+              <div class="subpanel" id="pane-background" role="tabpanel" aria-labelledby="sub-background" data-subpanel="background" hidden>
+                <div id="backgrounds" role="radiogroup" aria-label="Board background"></div>
+              </div>
+              <div class="subpanel" id="pane-presets" role="tabpanel" aria-labelledby="sub-presets" data-subpanel="presets" hidden>
+                <div id="presets" role="radiogroup" aria-label="Board and background presets"></div>
+              </div>
+            </div>
+            <aside class="theme-preview-wrap" aria-label="Live preview">
+              <div class="preview-caption">
+                <strong id="theme-name" aria-live="polite"></strong>
+                <button id="preview-flip" aria-label="Flip preview" title="Flip preview"><svg aria-hidden="true"><use href="#flip"/></svg></button>
+              </div>
+              <div id="theme-stage">
+                <div id="theme-preview" class="theme-preview" role="img" aria-label="Infinitum board preview"></div>
+              </div>
+              <button type="button" id="preview-move" class="secondary"><svg aria-hidden="true"><use href="#restart"/></svg>Preview move</button>
+            </aside>
+            <div class="board-options">
+              <h4>Board display</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="set-coords" data-pref="showCoords">
+                <span class="switch" aria-hidden="true"></span>
+                <span class="toggle-text"><strong>Board coordinates</strong><span>Show files a–j and ranks 1–10.</span></span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="set-last-move" data-pref="lastMove">
+                <span class="switch" aria-hidden="true"></span>
+                <span class="toggle-text"><strong>Highlight last move</strong><span>Mark the starting and ending squares.</span></span>
+              </label>
+              <label class="toggle-row">
+                <input type="checkbox" id="set-sound" data-pref="sound">
+                <span class="switch" aria-hidden="true"></span>
+                <span class="toggle-text"><strong>Sound effects</strong><span>Play sounds for moves, checks and results.</span></span>
+              </label>
+              <h4>Board effects</h4>
+              <label class="toggle-row">
+                <input type="checkbox" id="set-animations" data-pref="animations">
+                <span class="switch" aria-hidden="true"></span>
+                <span class="toggle-text"><strong>Piece animations</strong><span>Glide pieces across the board.</span></span>
+              </label>
+              <div id="anim-speed-group" role="radiogroup" aria-label="Piece animation speed">
+                <label><input type="radio" name="anim-speed" value="slow">Slow</label>
+                <label><input type="radio" name="anim-speed" value="medium">Medium</label>
+                <label><input type="radio" name="anim-speed" value="fast">Fast</label>
+                <label><input type="radio" name="anim-speed" value="natural">Natural</label>
+              </div>
+              <button id="preview-speed" class="secondary" aria-controls="theme-preview">Preview speed</button>
+              <label class="toggle-row">
+                <input type="checkbox" id="set-results" data-pref="resultAnimations">
+                <span class="switch" aria-hidden="true"></span>
+                <span class="toggle-text"><strong>Game result animations</strong><span>Animate the result after a computer game.</span></span>
+              </label>
+              <div class="field-row win-options">
+                <label for="set-celebration">Win celebration</label>
+                <select id="set-celebration" data-pref="celebration">
+                  <option value="none">None</option>
+                  <option value="gold">Gold</option>
+                  <option value="confetti">Confetti</option>
+                </select>
+                <button class="secondary" id="preview-win" aria-label="Preview win celebration">Preview</button>
+              </div>
+              <p class="motion-note">Your device’s reduced motion setting keeps animations off.</p>
+            </div>
+          </div>
+        </section>
+        <section id="panel-gameplay" role="tabpanel" aria-labelledby="tab-gameplay" hidden>
+          <div class="settings-intro">
+            <h3>Gameplay</h3>
+            <p>Choose how you make moves and control a game.</p>
+          </div>
+          <h4>Moving pieces</h4>
+          <div class="field-row">
+            <label for="set-move-method">Move method</label>
+            <select id="set-move-method" data-pref="moveMethod">
+              <option value="both">Drag or click</option>
+              <option value="click">Click squares only</option>
+              <option value="drag">Drag pieces only</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="set-castle-method">Castling method</label>
+            <select id="set-castle-method" aria-describedby="castle-method-hint" data-pref="castleMethod">
+              <option value="normal">Normal</option>
+              <option value="king">King to destination only</option>
+              <option value="rook">King onto Rook only</option>
+            </select>
+            <p id="castle-method-hint"></p>
+          </div>
+          <label class="toggle-row">
+            <input type="checkbox" id="set-show-legal" data-pref="showLegal">
+            <span class="switch" aria-hidden="true"></span>
+            <span class="toggle-text"><strong>Show legal moves</strong><span>Highlight available destinations and captures when you select a piece.</span></span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="set-auto-queen" data-pref="autoQueen">
+            <span class="switch" aria-hidden="true"></span>
+            <span class="toggle-text"><strong>Always promote to Queen</strong><span>Hold Alt while promoting to choose a different piece.</span></span>
+          </label>
+          <h4>Play vs Computer</h4>
+          <label class="toggle-row">
+            <input type="checkbox" id="set-premoves" data-pref="premoves">
+            <span class="switch" aria-hidden="true"></span>
+            <span class="toggle-text"><strong>Enable premoves</strong><span>Queue moves while the computer thinks. Right-click or press Escape to cancel.</span></span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="set-confirm-end" data-pref="confirmEnd">
+            <span class="switch" aria-hidden="true"></span>
+            <span class="toggle-text"><strong>Confirm resign or draw</strong><span>Ask before resigning or offering the computer a draw.</span></span>
+          </label>
+          <label class="toggle-row">
+            <input type="checkbox" id="set-white-bottom" data-pref="whiteAlwaysBottom">
+            <span class="switch" aria-hidden="true"></span>
+            <span class="toggle-text"><strong>White always on bottom</strong><span>Keep White at the bottom even when you play as Black.</span></span>
+          </label>
+        </section>
+      </div>
+    </div>
+    <div class="settings-footer">
+      <button id="settings-reset"><svg aria-hidden="true"><use href="#restart"/></svg>Reset defaults</button>
+      <button class="secondary" id="settings-cancel">Cancel</button>
+      <button class="primary" id="settings-save">Save</button>
     </div>
   </dialog>
   <dialog id="formation" aria-labelledby="formation-title">
@@ -233,6 +403,7 @@
         <div class="board-menu">
           <button data-flip><svg><use href="#flip"/></svg>Flip board</button>
           <button data-formation="analysis"><svg aria-hidden="true"><use href="#gear"/></svg>Starting position</button>
+          <button data-open="settings"><svg aria-hidden="true"><use href="#gear"/></svg>Settings</button>
           <button id="suggest">Suggest move</button>
         </div>
       </details>

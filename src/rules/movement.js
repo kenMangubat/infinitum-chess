@@ -92,3 +92,161 @@ function positionResult(pos, canMove, check, occurrences) {
   return [null, opposite(pos.side) + " wins · Checkmate", "Draw · Stalemate",
     "Draw · Insufficient material", "Draw · Threefold repetition", "Draw · Fifty moves"][outcome];
 }
+
+// Premove candidate geometry and queue validation share board/zone/castling rules.
+// Actual execution always validates against WASM legalMoves() via resolvePremove().
+const premoveDirs = {
+  straight: [[1, 0], [-1, 0], [0, 1], [0, -1]],
+  diagonal: [[1, 1], [-1, -1], [-1, 1], [1, -1]],
+  jumps: [[1, 2], [2, 1], [-1, 2], [-2, 1], [1, -2], [2, -1], [-1, -2], [-2, -1]]
+};
+const premoveCastles = [
+  { option: "K2", rook: 7, kingTo: 6, rookTo: 5 },
+  { option: "Q3", rook: 2, kingTo: 3, rookTo: 4 }
+];
+const premovePawnBits = (() => {
+  const bits = new Uint8Array(100);
+  let bit = 0;
+  for (let i = 0; i < 100; ++i) {
+    if (diagram[i].toUpperCase() === "P" && (i < 30 || i >= 70)) bits[i] = 1 << bit++;
+  }
+  return bits;
+})();
+
+function premoveStep(index, dx, dy) {
+  const x = index % 10 + dx;
+  const next = index + dx + 10 * dy;
+  return x < 0 || x >= 10 || next < 0 || next >= 100 || diagram[next] === "#" ? -1 : next;
+}
+
+function premoveStride(index, side) {
+  if (!premovePawnBits[index] || (index < 30) !== (side === "Black")) return 1;
+  return Math.floor(index / 10) === (side === "Black" ? 1 : 8) ? 3 : 2;
+}
+
+function premoveBoard(pos, queue, side) {
+  const cells = pos.cells.split("");
+  let rookRights = pos.rookRights.slice();
+  const castled = pos.castled.slice();
+  let fresh = pos.fresh ?? 255;
+  const white = side === "White";
+  const base = white ? 90 : 0;
+
+  for (const item of queue) {
+    const piece = cells[item.from];
+    if (!piece || piece === "." || piece === "#" || pieceColor(piece) !== side) break;
+    const kind = piece.toUpperCase();
+    const castleDef = premoveCastles.find(c => c.option === item.choice);
+    if (kind === "K" && castleDef) {
+      const rookFrom = base + castleDef.rook;
+      const kingTo = base + castleDef.kingTo;
+      const rookTo = base + castleDef.rookTo;
+      cells[item.from] = ".";
+      cells[rookFrom] = ".";
+      cells[kingTo] = piece;
+      cells[rookTo] = white ? "R" : "r";
+      if (!castled.includes(side)) castled.push(side);
+      rookRights = rookRights.filter(sq => (sq >= 90) !== white);
+      fresh &= ~(premovePawnBits[kingTo] | premovePawnBits[rookTo]);
+      continue;
+    }
+    cells[item.from] = ".";
+    cells[item.to] = item.choice && "QRBN".includes(item.choice)
+      ? (white ? item.choice : item.choice.toLowerCase())
+      : piece;
+    if (kind === "K") rookRights = rookRights.filter(sq => (sq >= 90) !== white);
+    rookRights = rookRights.filter(sq => sq !== item.from && sq !== item.to);
+    fresh &= ~(premovePawnBits[item.from] | premovePawnBits[item.to]);
+  }
+  return { cells: cells.join(""), side, rookRights, castled, fresh };
+}
+
+function premoveMoves(pos, from, queue, side) {
+  const vpos = premoveBoard(pos, queue, side);
+  const piece = vpos.cells[from];
+  if (!piece || piece === "." || piece === "#" || pieceColor(piece) !== side) return [];
+
+  const kind = piece.toUpperCase();
+  const white = side === "White";
+  const forward = white ? -1 : 1;
+  const base = white ? 90 : 0;
+  const friendlyZone = zoneSquares.filter(i => (i >= 50) === white);
+  const byDest = new Map();
+
+  function add(to, extra = {}) {
+    if (to === from || to === -1) return;
+    const key = to + ":" + (extra.castle || "");
+    if (byDest.has(key)) return;
+    const baseMove = { from, to, piece, virtual: false, ...extra };
+    if (kind === "P" && premoveStep(to, 0, forward) === -1) {
+      byDest.set(key, ["Q", "R", "B", "N"].map(promotion => ({ ...baseMove, promotion })));
+    } else {
+      byDest.set(key, [baseMove]);
+    }
+  }
+
+  if (kind === "P") {
+    const limit = (vpos.fresh & premovePawnBits[from]) ? premoveStride(from, side) : 1;
+    let sq = from;
+    for (let s = 0; s < limit; ++s) {
+      sq = premoveStep(sq, 0, forward);
+      if (sq === -1) break;
+      add(sq);
+    }
+    for (const dx of [-1, 1]) add(premoveStep(from, dx, forward));
+    return [...byDest.values()].flat();
+  }
+
+  // Castling premoves when King and Rook retain castling rights on the virtual board.
+  if (kind === "K" && from === base + 5 && !vpos.castled.includes(side)) {
+    const rookChar = white ? "R" : "r";
+    for (const c of premoveCastles) {
+      const rookFrom = base + c.rook;
+      if (vpos.cells[rookFrom] === rookChar && vpos.rookRights.includes(rookFrom)) {
+        add(base + c.kingTo, { castle: c.option, rookFrom, rookTo: base + c.rookTo });
+      }
+    }
+  }
+
+  const dirs = kind === "N" ? premoveDirs.jumps :
+    kind === "R" ? premoveDirs.straight :
+    kind === "B" ? premoveDirs.diagonal :
+    [...premoveDirs.straight, ...premoveDirs.diagonal];
+  const origins = friendlyZone.includes(from)
+    ? [from, ...friendlyZone.filter(sq => sq !== from)]
+    : [from];
+
+  for (const origin of origins) {
+    const virtual = origin !== from;
+    for (const [dx, dy] of dirs) {
+      let to = premoveStep(origin, dx, dy);
+      while (to !== -1) {
+        add(to, { virtual });
+        if (kind === "N" || kind === "K") break;
+        to = premoveStep(to, dx, dy);
+      }
+    }
+  }
+  return [...byDest.values()].flat();
+}
+
+function premoveOptions(pos, from, to, queue, side) {
+  if (from === null) return [];
+  const all = premoveMoves(pos, from, queue, side);
+  const direct = all.filter(m => m.to === to);
+  if (direct.length) return direct;
+  return all.filter(m => m.castle && m.rookFrom === to);
+}
+
+function resolvePremove(legal, premove) {
+  if (!premove || !legal.length) return null;
+  const choice = premove.choice || "";
+  const exact = legal.find(m =>
+    m.from === premove.from && m.to === premove.to && (m.castle || m.promotion || "") === choice
+  );
+  if (exact) return exact;
+  if (choice === "K2" || choice === "Q3") {
+    return legal.find(m => m.from === premove.from && m.castle === choice) || null;
+  }
+  return null;
+}

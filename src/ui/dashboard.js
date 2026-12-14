@@ -26,6 +26,106 @@ const gameConfirm = document.querySelector("#game-confirm");
 const gameResult = document.querySelector("#game-result");
 const playAgain = document.querySelector("#play-again");
 const confirmAction = document.querySelector("#confirm-action");
+const settingsDialog = document.querySelector("#settings");
+const boardThemesEl = document.querySelector("#board-themes");
+const themePreviewEl = document.querySelector("#theme-preview");
+const themeNameEl = document.querySelector("#theme-name");
+
+const boardThemes = [
+  { id: "infinitum", name: "Infinitum Blue", light: "#e7e3c8", dark: "#4277ad", zLight: "#dca958", zDark: "#8c0e0f" },
+  { id: "green",     name: "Tournament Green", light: "#eeeed2", dark: "#769656", zLight: "#e0b04f", zDark: "#9c2f2f" },
+  { id: "walnut",    name: "Walnut Wood", light: "#f0d9b5", dark: "#b58863", zLight: "#dfb055", zDark: "#8f2d24" },
+  { id: "slate",     name: "Slate", light: "#b8c0cc", dark: "#4a5568", zLight: "#d9a64c", zDark: "#8c2429" },
+  { id: "ice",       name: "Ocean Ice", light: "#dee3e6", dark: "#5a82a8", zLight: "#e0b254", zDark: "#8f2530" },
+  { id: "emerald",   name: "Emerald", light: "#e6efe4", dark: "#3f7d58", zLight: "#dfb252", zDark: "#962929" },
+  { id: "sandstone", name: "Sandstone", light: "#f3e6cf", dark: "#9e7350", zLight: "#dfa646", zDark: "#8c2320" },
+  { id: "twilight",  name: "Twilight", light: "#e4e0ef", dark: "#6f5f96", zLight: "#dfb158", zDark: "#92283c" },
+  { id: "graphite",  name: "Graphite", light: "#d4d6d9", dark: "#62676f", zLight: "#d8a64c", zDark: "#8a2525" },
+  { id: "rosewood",  name: "Rosewood", light: "#f2dfd7", dark: "#9e5a56", zLight: "#e0b35c", zDark: "#781f24" }
+];
+const backgrounds = {
+  standard: { name: "Standard", color: "#101011" },
+  midnight: { name: "Midnight", color: "#0e1c32" },
+  forest: { name: "Forest", color: "#122d26" },
+  cocoa: { name: "Mocha", color: "#35251f" },
+  dusk: { name: "Dusk", color: "#28223d" },
+  steel: { name: "Steel", color: "#293444" }
+};
+const presets = [
+  { name: "Classic", theme: "infinitum", background: "standard" },
+  { name: "Grove", theme: "green", background: "forest" },
+  { name: "Study", theme: "walnut", background: "cocoa" },
+  { name: "Moonlight", theme: "twilight", background: "dusk" }
+];
+const defaultPrefs = {
+  background: "standard",
+  lastMove: false,
+  resultAnimations: true,
+  celebration: "gold",
+  theme: "infinitum",
+  showCoords: true,
+  sound: true,
+  moveMethod: "both",
+  animations: true,
+  animSpeed: "medium",
+  autoQueen: false,
+  confirmEnd: true,
+  showLegal: true,
+  premoves: true,
+  whiteAlwaysBottom: false,
+  castleMethod: "normal"
+};
+const animMultipliers = { slow: 1.45, medium: 1, fast: 0.6, natural: 1 };
+const castleHints = {
+  normal: "Castle by moving the King to its destination square or onto your Rook.",
+  king: "Castle only by selecting or dragging the King to its destination square.",
+  rook: "Castle only by moving the King directly onto your friendly Rook."
+};
+
+function loadPrefs() {
+  try {
+    const saved = JSON.parse(localStorage.getItem("infinitum-settings") || "{}");
+    const merged = { ...defaultPrefs };
+    for (const key of Object.keys(defaultPrefs)) {
+      if (typeof saved[key] === typeof defaultPrefs[key]) merged[key] = saved[key];
+    }
+    if (!Object.hasOwn(backgrounds, merged.background)) merged.background = "standard";
+    if (!["none", "gold", "confetti"].includes(merged.celebration)) merged.celebration = "gold";
+    if (!boardThemes.some(t => t.id === merged.theme)) merged.theme = defaultPrefs.theme;
+    if (!["both", "click", "drag"].includes(merged.moveMethod)) merged.moveMethod = "both";
+    if (!Object.hasOwn(animMultipliers, merged.animSpeed)) merged.animSpeed = "medium";
+    if (!Object.hasOwn(castleHints, merged.castleMethod)) merged.castleMethod = "normal";
+    return merged;
+  } catch {
+    return { ...defaultPrefs };
+  }
+}
+
+let prefs = loadPrefs();
+
+function savePrefs() {
+  try { localStorage.setItem("infinitum-settings", JSON.stringify(prefs)); } catch {}
+}
+
+function applyBoardTheme(el, themeId) {
+  const theme = boardThemes.find(t => t.id === themeId) || boardThemes[0];
+  el.style.setProperty("--sq-light", theme.light);
+  el.style.setProperty("--sq-dark", theme.dark);
+  el.style.setProperty("--zone-light", theme.zLight);
+  el.style.setProperty("--zone-dark", theme.zDark);
+  return theme;
+}
+
+function applyPrefs() {
+  applyBoardTheme(document.documentElement, prefs.theme);
+  preview.style.setProperty("--board-bg", backgrounds[prefs.background].color);
+  board.classList.toggle("no-coords", !prefs.showCoords);
+  if (!prefs.premoves && premoveQueue.length) clearPremoves();
+  if (preview.open && line) {
+    showPosition(flipped);
+    updateSession();
+  }
+}
 
 // Reuse one player so fast navigation replaces the previous sound.
 const gameAudio = new Audio();
@@ -33,6 +133,7 @@ gameAudio.volume = 0.7;
 const moveEffects = new WeakMap();
 
 function playSound(cue) {
+  if (!prefs.sound) return;
   gameAudio.src = "assets/sounds/" + cue + ".wav";
   gameAudio.play().catch(() => {
     // Playback can be blocked by the browser or interrupted by a newer cue.
@@ -63,6 +164,14 @@ function interactive() {
   return preview.open && line.legal.length > 0 &&
     (!human || (line.cursor === line.last && !botTurn()));
 }
+
+function canPremove() {
+  return prefs.premoves && preview.open && liveGame() && line.cursor === line.last && botTurn();
+}
+
+function boardInteractive() {
+  return interactive() || canPremove();
+}
 const moves = document.querySelector("#moves");
 const clocksEl = document.querySelector("#clocks");
 const tcPresetsEl = document.querySelector("#tc-presets");
@@ -74,9 +183,49 @@ let flipped = false;
 let selected = null;
 let menuNodeId = null;
 let botTimer = null;
+let pendingBotMove = null;
+let resultTimer = null;
+let premoveQueue = [];
+let premoveTimer = null;
+let premoveCancelFlash = new Set();
+let premoveFlashTimer = null;
+let choiceIsPremove = false;
 const boardMarks = new Map();  // square index -> color name
 const boardArrows = new Map(); // "from:to" -> { from, to, color }
 let arrowDrag = null;
+
+function clearPremoveTimer() {
+  if (premoveTimer !== null) {
+    clearTimeout(premoveTimer);
+    premoveTimer = null;
+  }
+}
+
+function clearPremoves(flashSquares = []) {
+  clearPremoveTimer();
+  if (choiceIsPremove && choice.open) {
+    choiceIsPremove = false;
+    choice.close();
+  }
+  const had = premoveQueue.length > 0;
+  premoveQueue = [];
+  if (premoveFlashTimer !== null) {
+    clearTimeout(premoveFlashTimer);
+    premoveFlashTimer = null;
+  }
+  premoveCancelFlash.clear();
+  if (flashSquares.length) {
+    for (const sq of flashSquares) premoveCancelFlash.add(sq);
+    premoveFlashTimer = setTimeout(() => {
+      premoveFlashTimer = null;
+      premoveCancelFlash.clear();
+      for (const tile of board.querySelectorAll(".premove-cancel")) {
+        tile.classList.remove("premove-cancel");
+      }
+    }, 300);
+  }
+  return had;
+}
 
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const botPaceRanges = { 1: [550, 900], 2: [750, 1200], 3: [950, 1450] };
@@ -216,6 +365,7 @@ function startClocks(tc) {
 }
 
 function cancelBot() {
+  pendingBotMove = null;
   if (botTimer !== null) {
     clearTimeout(botTimer);
     botTimer = null;
@@ -341,15 +491,15 @@ function paintArrows() {
   arrowLayer.replaceChildren(frag);
 }
 
-function animateSlide({ move, reverse, drop }) {
-  if (reducedMotion.matches) return;
+function animateSlide({ move, reverse, drop, premove }, surface = board, options = prefs) {
+  if (!options.animations || reducedMotion.matches) return;
   const paths = [[move.from, move.to, drop]];
   if (move.castle) paths.push([move.rookFrom, move.rookTo]);
 
   // Measure both castling paths before writing any animation styles.
   const slides = paths.map(([a, b, offset]) => {
-    const from = board.querySelector('[data-square="' + (reverse ? b : a) + '"]');
-    const tile = board.querySelector('[data-square="' + (reverse ? a : b) + '"]');
+    const from = surface.querySelector('[data-square="' + (reverse ? b : a) + '"]');
+    const tile = surface.querySelector('[data-square="' + (reverse ? a : b) + '"]');
     const start = from.getBoundingClientRect();
     const end = tile.getBoundingClientRect();
     const dx = start.left - end.left + (offset?.x ?? 0);
@@ -357,12 +507,15 @@ function animateSlide({ move, reverse, drop }) {
     return { tile, dx, dy, distance: Math.hypot(dx, dy) / end.width };
   });
   const distance = Math.max(...slides.map(s => s.distance));
-  const duration = Math.round(Math.min(320, 155 + 48 * Math.sqrt(distance)));
+  const speed = animMultipliers[options.animSpeed];
+  const glide = options.animSpeed === "natural" ? Math.min(420, 120 + 42 * distance)
+    : Math.min(320, 155 + 48 * Math.sqrt(distance));
+  const duration = Math.round((premove ? 90 : glide) * speed);
   for (const { tile, dx, dy, distance } of slides) {
     if (!distance) continue;
     tile.style.setProperty("--sx", dx + "px");
     tile.style.setProperty("--sy", dy + "px");
-    tile.style.setProperty("--sd", (drop && !move.castle ? 100 : duration) + "ms");
+    tile.style.setProperty("--sd", Math.round((drop && !move.castle ? (premove ? 75 : 100) : duration) * (drop && !move.castle ? speed : 1)) + "ms");
     tile.classList.add("sliding");
     tile.onanimationend = tile.onanimationcancel = () => {
       tile.onanimationend = tile.onanimationcancel = null;
@@ -374,10 +527,10 @@ function animateSlide({ move, reverse, drop }) {
   }
 }
 
-function renderTile(x, y, movable) {
+function renderTile(x, y, { position, options, cells = position.cells, movable, premoveSquares, premoveNext }) {
   const index = y * 10 + x;
-  const piece = line.current.cells[index];
-  const editable = interactive() && piece !== "#";
+  const piece = cells[index];
+  const editable = movable && boardInteractive() && piece !== "#";
   const tile = document.createElement(editable ? "button" : "i");
 
   if (piece === "#") return tile;
@@ -386,12 +539,18 @@ function renderTile(x, y, movable) {
   tile.className = (x + y) % 2 ? "light-square" : "dark-square";
   tile.dataset.square = index;
   if (referenceBoard.zones.has(square)) tile.classList.add("zone");
+  if (piece !== ".") tile.dataset.piece = piece;
+  if (options.lastMove && (index === position.from || index === position.to)) {
+    tile.classList.add("last-move");
+  }
+  if (!movable) return tile; // The settings preview has no game interactions.
   if (boardMarks.has(index)) {
     tile.classList.add("marked");
     tile.style.setProperty("--mark", (markColors[boardMarks.get(index)] || markColors.orange).sq);
   }
-  if (piece !== ".") tile.dataset.piece = piece;
-  if (index === line.current.from || index === line.current.to) tile.classList.add("last-move");
+  if (premoveSquares.has(index)) tile.classList.add("premove-queued");
+  if (premoveNext && (index === premoveNext.from || index === premoveNext.to)) tile.classList.add("premove-next");
+  if (premoveCancelFlash.has(index)) tile.classList.add("premove-cancel");
   if (line.inCheck &&
       ((line.side === "White" && piece === "K") || (line.side === "Black" && piece === "k"))) {
     tile.classList.add("in-check");
@@ -406,9 +565,34 @@ function renderTile(x, y, movable) {
 }
 
 function showPosition(black) {
+  if (dragFrame !== null) {
+    cancelAnimationFrame(dragFrame);
+    dragFrame = null;
+  }
+  clearDragHover();
+  board.classList.remove("is-dragging");
   drag = null;
   arrowDrag = null;
-  const movable = new Set(line.legal.map(move => move.from));
+  const showVirtual = canPremove() && premoveQueue.length > 0;
+  const vpos = showVirtual ? premoveBoard(line.current, premoveQueue, human) : line.current;
+  const displayCells = vpos.cells;
+  const movable = new Set();
+  if (interactive()) {
+    for (const move of line.legal) movable.add(move.from);
+  } else if (canPremove()) {
+    for (let i = 0; i < 100; ++i) {
+      const ch = displayCells[i];
+      if (ch !== "." && ch !== "#" && pieceColor(ch) === human) movable.add(i);
+    }
+  }
+  const premoveSquares = new Set();
+  if (showVirtual) {
+    for (const item of premoveQueue) {
+      premoveSquares.add(item.from);
+      premoveSquares.add(item.to);
+    }
+  }
+  const premoveNext = showVirtual ? premoveQueue[0] : null;
   flipped = black;
   evaluation.classList.toggle("flipped", black);
   if (human) {
@@ -417,6 +601,16 @@ function showPosition(black) {
       clock.classList.toggle("bottom", clock.dataset.clock === bottom);
     }
   }
+  renderGrid(board, black, {
+    position: line.current, options: prefs, cells: displayCells, movable, premoveSquares, premoveNext
+  });
+  board.setAttribute("role", boardInteractive() ? "group" : "img");
+  board.setAttribute("aria-label", "Chess Infinitum position, " + (black ? "Black" : "White") + " at bottom");
+  if (selected !== null) selectSquare(selected);
+  renderArrows();
+}
+
+function renderGrid(surface, black, view) {
   const tiles = document.createDocumentFragment();
   const label = text => {
     const span = document.createElement("span");
@@ -428,21 +622,21 @@ function showPosition(black) {
     label(10 - y);
     for (let col = 0; col < 10; col++) {
       const x = black ? 9 - col : col;
-      tiles.append(renderTile(x, y, movable));
+      tiles.append(renderTile(x, y, view));
     }
   }
   label("");
   for (const file of black ? "jihgfedcba" : "abcdefghij") label(file);
 
-  board.replaceChildren(tiles);
-  board.setAttribute("role", interactive() ? "group" : "img");
-  board.setAttribute("aria-label", "Chess Infinitum position, " + (black ? "Black" : "White") + " at bottom");
-  if (selected !== null) selectSquare(selected);
-  renderArrows();
+  surface.replaceChildren(tiles);
 }
+
 function updateSession() {
+  const premoveLabel = canPremove() && premoveQueue.length
+    ? " · " + premoveQueue.length + (premoveQueue.length === 1 ? " premove" : " premoves")
+    : "";
   turn.textContent = line.current.result ||
-    (!line.legal.length ? "No moves" : botTurn() ? "Bot thinking…" :
+    (!line.legal.length ? "No moves" : botTurn() ? "Bot thinking…" + premoveLabel :
       line.side + " to move" + (line.inCheck ? " · Check" : ""));
   gameActions.hidden = !liveGame();
   suggest.hidden = !human || !interactive();
@@ -465,7 +659,13 @@ function compute(play) {
       const wait = Math.max(0, targetDelay - (performance.now() - startedAt));
       botTimer = setTimeout(() => {
         botTimer = null;
-        if (preview.open && botTurn()) commit(move, true);
+        if (!preview.open || !botTurn()) return;
+        // Defer DOM rebuild while the player is mid-drag so the piece never drops out of hand.
+        if (drag && suppressClick) {
+          pendingBotMove = move;
+          return;
+        }
+        commit(move, true);
       }, wait);
     } else {
       selectSquare(move.from);
@@ -594,8 +794,37 @@ engineToggle.onclick = () => {
   syncAnalysis();
 };
 
+function schedulePremove() {
+  clearPremoveTimer();
+  premoveTimer = setTimeout(() => {
+    premoveTimer = null;
+    if (!preview.open || !liveGame() || line.side !== human || line.cursor !== line.last || !premoveQueue.length) {
+      return;
+    }
+    const next = premoveQueue.shift();
+    const legalMove = resolvePremove(line.legal, next);
+    if (legalMove) {
+      commit(legalMove, true, null, true);
+    } else {
+      // Stop the entire premove chain whenever the next queued move is illegal (check, captured piece, etc.).
+      clearPremoves([next.from, next.to]);
+      selected = null;
+      showPosition(flipped);
+      updateSession();
+    }
+  }, 35);
+}
+
 function refreshLine(slide = null) {
   cancelBot();
+  clearPremoveTimer();
+  if (choiceIsPremove && choice.open) {
+    choiceIsPremove = false;
+    choice.close();
+  }
+  if (!human || !liveGame() || line.cursor !== line.last || line.current.result) {
+    clearPremoves();
+  }
   clearAnnotations();
   selected = null;
   showPosition(flipped);
@@ -605,6 +834,9 @@ function refreshLine(slide = null) {
   updateClockDisplay();
   if (line.current.result) stopClocks();
   if (preview.open && botTurn()) compute(true);
+  else if (preview.open && liveGame() && line.side === human && line.cursor === line.last && premoveQueue.length) {
+    schedulePremove();
+  }
   const previous = moves.querySelector("[aria-current]");
   if (previous) previous.removeAttribute("aria-current");
   const active = moves.querySelector('[data-node="' + line.node.id + '"]');
@@ -715,18 +947,47 @@ function renderMoves() {
 function moveOptions(from, to) {
   if (from === null) return [];
   const options = line.choices(from, to);
+  const rookCastle = line.legal.filter(move => move.from === from && move.castle && move.rookFrom === to);
+  if (prefs.castleMethod === "rook") {
+    return rookCastle.length ? rookCastle : options.filter(move => !move.castle);
+  }
+  if (prefs.castleMethod === "king") return options;
   if (options.length) return options;
-  return line.legal.filter(move => move.from === from && move.castle && move.rookFrom === to);
+  return rookCastle;
+}
+
+function filteredPremoveOptions(from, to) {
+  const all = premoveMoves(line.current, from, premoveQueue, human);
+  const direct = all.filter(m => m.to === to);
+  const rookCastle = all.filter(m => m.castle && m.rookFrom === to);
+  if (prefs.castleMethod === "rook") {
+    return rookCastle.length ? rookCastle : direct.filter(m => !m.castle);
+  }
+  if (prefs.castleMethod === "king") return direct;
+  return direct.length ? direct : rookCastle;
 }
 
 function selectSquare(index) {
   selected = index;
-  for (const tile of board.querySelectorAll('[aria-pressed="true"], .target, .capture, .suggested')) {
+  for (const tile of board.querySelectorAll('[aria-pressed="true"], .target, .capture, .suggested, .premove-target')) {
     tile.setAttribute("aria-pressed", "false");
-    tile.classList.remove("target", "capture", "projected", "suggested");
+    tile.classList.remove("target", "capture", "projected", "suggested", "premove-target");
   }
   if (index === null) return;
   board.querySelector('[data-index="' + index + '"]')?.setAttribute("aria-pressed", "true");
+  if (!prefs.showLegal) return;
+  if (canPremove()) {
+    const candidates = premoveMoves(line.current, index, premoveQueue, human);
+    const targets = new Set();
+    for (const move of candidates) {
+      if (!move.castle || prefs.castleMethod !== "rook") targets.add(move.to);
+      if (move.castle && prefs.castleMethod !== "king") targets.add(move.rookFrom);
+    }
+    for (const square of targets) {
+      board.querySelector('[data-index="' + square + '"]')?.classList.add("premove-target");
+    }
+    return;
+  }
   const targets = new Set();
   for (const move of line.legal) {
     if (move.from !== index) continue;
@@ -737,12 +998,13 @@ function selectSquare(index) {
     const tile = board.querySelector('[data-index="' + square + '"]');
     if (!tile) continue;
     const options = moveOptions(index, square);
+    if (!options.length) continue;
     tile.classList.add(options.some(m => m.capture) ? "capture" : "target");
     if (options.every(m => m.virtual)) tile.classList.add("projected");
   }
 }
 
-function commit(move, animate = true, drop = null) {
+function commit(move, animate = true, drop = null, premove = false) {
   const mover = line.side;
   if (line.record(move.from, move.to, move.castle || move.promotion || "", move.captureAt)) {
     const cue = moveSound(move, mover);
@@ -754,13 +1016,57 @@ function commit(move, animate = true, drop = null) {
       clockState.lastTick = performance.now();
     }
     renderMoves();
-    refreshLine(animate ? { move, drop } : null);
-    if (human && line.current.result) showGameResult(line.current.result.split(" · ")[1] || "Game over");
+    refreshLine(animate ? { move, drop, premove } : null);
+    if (human && line.current.result) showGameResult(line.current.result.split(" · ")[1] || "Game over", 1000);
   }
 }
 
-function chooseMove(options, drop) {
-  if (options.length === 1) return commit(options[0], true, drop);
+function syncPremoveView(move = null, drop = null) {
+  const showVirtual = canPremove() && premoveQueue.length > 0;
+  const vpos = showVirtual ? premoveBoard(line.current, premoveQueue, human) : line.current;
+  const displayCells = vpos.cells;
+  const premoveSquares = new Set();
+  if (showVirtual) {
+    for (const item of premoveQueue) {
+      premoveSquares.add(item.from);
+      premoveSquares.add(item.to);
+    }
+  }
+  const premoveNext = showVirtual ? premoveQueue[0] : null;
+  for (const tile of board.querySelectorAll("[data-square]")) {
+    const idx = Number(tile.dataset.square);
+    const ch = displayCells[idx];
+    if (ch === ".") delete tile.dataset.piece;
+    else tile.dataset.piece = ch;
+    tile.classList.toggle("movable", canPremove() && ch !== "." && pieceColor(ch) === human);
+    tile.classList.toggle("premove-queued", premoveSquares.has(idx));
+    tile.classList.toggle("premove-next", !!premoveNext && (idx === premoveNext.from || idx === premoveNext.to));
+    tile.classList.remove("premove-target", "drag-over");
+    tile.setAttribute("aria-pressed", "false");
+    tile.setAttribute("aria-label", squareName(idx) + (ch === "." ? "" : " " + ch));
+  }
+  if (move) animateSlide({ move, drop, premove: true });
+}
+
+function queuePremove(move, drop = null) {
+  if (!canPremove()) return;
+  premoveQueue.push({
+    from: move.from,
+    to: move.to,
+    choice: move.castle || move.promotion || ""
+  });
+  selected = null;
+  syncPremoveView(move, drop);
+  updateSession();
+}
+
+function chooseMove(options, drop, isPremove = false, altKey = false) {
+  if (options.length === 1) return isPremove ? queuePremove(options[0], drop) : commit(options[0], true, drop);
+  if (options[0].promotion && prefs.autoQueen && !altKey) {
+    const queen = options.find(m => m.promotion === "Q") || options[0];
+    return isPremove ? queuePremove(queen, drop) : commit(queen, true, drop);
+  }
+  choiceIsPremove = isPremove;
   const container = document.querySelector("#choices");
   container.replaceChildren();
   const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
@@ -768,38 +1074,97 @@ function chooseMove(options, drop) {
   for (const move of options) {
     const button = document.createElement("button");
     button.textContent = move.promotion ? names[move.promotion] :
-      (move.castle ? "Castle" : "King move") + " · " + moveNotation(move, line.legal);
+      (move.castle ? "Castle" : "King move") + " · " + moveNotation(move, isPremove ? [] : line.legal);
     button.onclick = () => {
+      choiceIsPremove = false;
       choice.close();
-      commit(move);
+      if (isPremove) queuePremove(move);
+      else commit(move);
     };
     container.append(button);
   }
+  choice.onclose = () => { choiceIsPremove = false; };
   choice.showModal();
 }
 
-function pick(index, drop = null) {
+function pick(index, drop = null, altKey = false) {
+  if (canPremove()) {
+    const options = filteredPremoveOptions(selected, index);
+    if (options.length) return chooseMove(options, drop, true, altKey);
+    const vpos = premoveQueue.length ? premoveBoard(line.current, premoveQueue, human) : line.current;
+    const ch = vpos.cells[index];
+    selectSquare(index !== selected && ch !== "." && ch !== "#" && pieceColor(ch) === human ? index : null);
+    return;
+  }
   if (!interactive()) return;
+  clearPremoves();
   cancelBot();
   updateSession();
   // Resolve castling onto the friendly rook's own square before reselection.
   const options = moveOptions(selected, index);
-  if (options.length) return chooseMove(options, drop);
+  if (options.length) return chooseMove(options, drop, false, altKey);
   selectSquare(index !== selected && line.legal.some(move => move.from === index) ? index : null);
 }
 
-// Board right-click annotations (square highlights & arrows) + left-click drag/tap.
+// Board right-click annotations (square highlights & arrows) + smooth rAF drag/tap.
 board.oncontextmenu = event => event.preventDefault();
 let drag = null;
+let dragFrame = null;
+let dragHoverTile = null;
 let suppressClick = false;
+
+function clearDragHover() {
+  if (dragHoverTile) {
+    dragHoverTile.classList.remove("drag-over");
+    dragHoverTile = null;
+  }
+}
+
+function dragSquareAt(x, y) {
+  if (!drag) return -1;
+  const c = Math.floor((x - drag.gridLeft) / drag.w);
+  const r = Math.floor((y - drag.gridTop) / drag.h);
+  if (c < 0 || c > 9 || r < 0 || r > 9) return -1;
+  const col = flipped ? 9 - c : c;
+  const row = flipped ? 9 - r : r;
+  const idx = row * 10 + col;
+  return diagram[idx] === "#" ? -1 : idx;
+}
+
+function paintDrag() {
+  dragFrame = null;
+  if (!drag || !suppressClick) return;
+  const dx = drag.curX - drag.cx;
+  const dy = drag.curY - drag.cy;
+  drag.tile.style.setProperty("--dx", dx + "px");
+  drag.tile.style.setProperty("--dy", dy + "px");
+  const overIdx = dragSquareAt(drag.curX, drag.curY);
+  const over = overIdx >= 0 ? drag.tiles[overIdx] : null;
+  if (over !== dragHoverTile) {
+    clearDragHover();
+    if (over && over !== drag.tile) {
+      over.classList.add("drag-over");
+      dragHoverTile = over;
+    }
+  }
+}
+
 board.onclick = event => {
   if (suppressClick && event.detail) return;
   clearAnnotations();
+  if (prefs.moveMethod === "drag") return;
   const tile = event.target.closest("[data-index]");
-  if (tile) pick(Number(tile.dataset.index));
+  if (tile) pick(Number(tile.dataset.index), null, event.altKey);
 };
 board.onpointerdown = event => {
   if (event.button === 2) {
+    if (premoveQueue.length) {
+      clearPremoves();
+      selected = null;
+      syncPremoveView();
+      updateSession();
+      return;
+    }
     const sqTile = event.target.closest("[data-square]");
     if (!sqTile) return;
     const from = Number(sqTile.dataset.square);
@@ -810,10 +1175,31 @@ board.onpointerdown = event => {
   if (!event.isPrimary || event.button !== 0) return;
   clearAnnotations();
   suppressClick = false;
+  if (prefs.moveMethod === "click") return;
   const tile = event.target.closest(".movable");
   if (!tile) return;
+  const rect = tile.getBoundingClientRect();
+  const idx = Number(tile.dataset.index);
+  const c = flipped ? 9 - (idx % 10) : (idx % 10);
+  const r = flipped ? 9 - Math.floor(idx / 10) : Math.floor(idx / 10);
+  const tiles = new Array(100);
+  for (const el of board.querySelectorAll("[data-index]")) tiles[Number(el.dataset.index)] = el;
   tile.setPointerCapture(event.pointerId);
-  drag = { tile, id: event.pointerId, x: event.clientX, y: event.clientY };
+  drag = {
+    tile,
+    tiles,
+    id: event.pointerId,
+    x: event.clientX,
+    y: event.clientY,
+    cx: rect.left + rect.width / 2,
+    cy: rect.top + rect.height / 2,
+    w: rect.width,
+    h: rect.height,
+    gridLeft: rect.left - c * rect.width,
+    gridTop: rect.top - r * rect.height,
+    curX: event.clientX,
+    curY: event.clientY
+  };
 };
 board.onpointermove = event => {
   if (arrowDrag && arrowDrag.id === event.pointerId) {
@@ -826,18 +1212,21 @@ board.onpointermove = event => {
     return;
   }
   if (!drag || drag.id !== event.pointerId) return;
-  const dx = event.clientX - drag.x;
-  const dy = event.clientY - drag.y;
+  drag.curX = event.clientX;
+  drag.curY = event.clientY;
   if (!suppressClick) {
-    if (Math.hypot(dx, dy) < (event.pointerType === "touch" ? 8 : 5)) return;
+    const threshold = event.pointerType === "touch" ? 6 : 2;
+    if (Math.hypot(drag.curX - drag.x, drag.curY - drag.y) < threshold) return;
     suppressClick = true;
-    cancelBot();
+    if (!canPremove()) cancelBot();
     selectSquare(Number(drag.tile.dataset.index));
     drag.tile.classList.remove("sliding");
     drag.tile.classList.add("dragging");
+    board.classList.add("is-dragging");
+    paintDrag();
+    return;
   }
-  drag.tile.style.setProperty("--dx", dx + "px");
-  drag.tile.style.setProperty("--dy", dy + "px");
+  if (dragFrame === null) dragFrame = requestAnimationFrame(paintDrag);
 };
 board.onlostpointercapture = board.onpointercancel = board.onpointerup = event => {
   if (arrowDrag && arrowDrag.id === event.pointerId) {
@@ -869,16 +1258,34 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
     return;
   }
   if (!drag || drag.id !== event.pointerId) return;
-  const drop = { x: event.clientX - drag.x, y: event.clientY - drag.y };
+  if (dragFrame !== null) {
+    cancelAnimationFrame(dragFrame);
+    dragFrame = null;
+  }
+  clearDragHover();
+  board.classList.remove("is-dragging");
+  const targetIdx = suppressClick && event.type === "pointerup" ? dragSquareAt(event.clientX, event.clientY) : -1;
+  const drop = { x: event.clientX - drag.cx, y: event.clientY - drag.cy };
   drag.tile.classList.remove("dragging");
   drag.tile.style.removeProperty("--dx");
   drag.tile.style.removeProperty("--dy");
   drag = null;
-  if (!suppressClick) return;
-  if (event.type !== "pointerup") return selectSquare(null);
-  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-index]");
-  if (target && moveOptions(selected, Number(target.dataset.index)).length) pick(Number(target.dataset.index), drop);
-  else selectSquare(null);
+  if (suppressClick) {
+    if (event.type !== "pointerup") {
+      selectSquare(null);
+    } else {
+      const opts = targetIdx < 0 ? [] : canPremove()
+        ? filteredPremoveOptions(selected, targetIdx)
+        : moveOptions(selected, targetIdx);
+      if (opts.length) pick(targetIdx, drop, event.altKey);
+      else selectSquare(null);
+    }
+  }
+  if (pendingBotMove) {
+    const deferred = pendingBotMove;
+    pendingBotMove = null;
+    if (preview.open && botTurn()) commit(deferred, true);
+  }
 };
 // The board can resize independently of the window (especially during rotation).
 new ResizeObserver(() => {
@@ -985,6 +1392,12 @@ preview.addEventListener("keydown", event => {
     event.preventDefault();
     settings.open = false;
     settings.querySelector("summary").focus();
+  } else if (event.key === "Escape" && premoveQueue.length) {
+    event.preventDefault();
+    clearPremoves();
+    selected = null;
+    syncPremoveView();
+    updateSession();
   } else if (keys[event.key] && !event.altKey && !event.ctrlKey && !event.metaKey) {
     event.preventDefault();
     navigate(keys[event.key]);
@@ -1009,19 +1422,48 @@ const gamePrompts = {
   exit: ["Leave game?", "You’ll return to the dashboard. This game won’t be saved.", "Leave game"]
 };
 
-function showGameResult(reason) {
-  document.querySelector("#result-title").textContent = line.current.result.split(" · ")[0];
-  document.querySelector("#result-summary").textContent = reason + " · " + levelNames[activeMatch.level] + " bot";
+function clearResultTimer() {
+  if (resultTimer !== null) {
+    clearTimeout(resultTimer);
+    resultTimer = null;
+  }
+}
+
+function showGameResult(reason, delayMs = 0) {
+  clearResultTimer();
+  const title = line.current.result.split(" · ")[0];
+  const summary = reason + " · " + levelNames[activeMatch.level] + " bot";
+  document.querySelector("#result-title").textContent = title;
+  document.querySelector("#result-summary").textContent = summary;
   playAgain.hidden = false;
-  playAgain.focus({ preventScroll: true });
-  gameResult.showModal();
+  const open = () => {
+    resultTimer = null;
+    if (!preview.open || !human || !activeMatch || !line?.current?.result || gameResult.open) return;
+    if (settingsDialog.open) settingsDialog.close();
+    playAgain.focus({ preventScroll: true });
+    gameResult.showModal();
+    showResultEffect(gameResult, prefs, title === human + " wins");
+  };
+  if (delayMs > 0) resultTimer = setTimeout(open, delayMs);
+  else open();
 }
 
 function askGameAction(action) {
   if (!liveGame() || gameConfirm.open) return;
   cancelBot();
+  clearPremoveTimer();
   settings.open = false;
   closeMoveMenu();
+  if (!prefs.confirmEnd && (action === "draw" || action === "resign")) {
+    line.step("last");
+    const finished = action === "draw" ? line.agreeDraw(true, true) :
+      line.resign(human, { allowResignation: true });
+    if (!finished) return;
+    playSound("game_end");
+    refreshLine();
+    showGameResult(action === "draw" ? "Draw agreed" : "You resigned");
+    return;
+  }
   const [title, message, label] = gamePrompts[action];
   document.querySelector("#confirm-title").textContent = title;
   document.querySelector("#confirm-message").textContent = message;
@@ -1034,6 +1476,7 @@ function askGameAction(action) {
     if (gameConfirm.returnValue !== "confirm") {
       updateSession();
       if (botTurn()) compute(true);
+      else if (line.side === human && line.cursor === line.last && premoveQueue.length) schedulePremove();
       return;
     }
     if (action === "exit") return preview.close();
@@ -1052,7 +1495,10 @@ document.querySelector("#keep-playing").onclick = () => gameConfirm.close();
 confirmAction.onclick = () => gameConfirm.close("confirm");
 document.querySelector("#offer-draw").onclick = () => askGameAction("draw");
 document.querySelector("#resign").onclick = () => askGameAction("resign");
-playAgain.onclick = () => gameResult.showModal();
+playAgain.onclick = () => {
+  clearResultTimer();
+  if (!gameResult.open) gameResult.showModal();
+};
 document.querySelector("#review-game").onclick = () => gameResult.close();
 document.querySelector("#analyze-game").onclick = () => {
   if (!line) return;
@@ -1134,12 +1580,15 @@ for (const button of document.querySelectorAll("[data-formation]")) {
 }
 
 function openBoard(player = null) {
+  clearResultTimer();
+  clearPremoves();
   human = player;
   line = new AnalysisLine(human ? activeMatch.position : newPosition("analysis"));
   moves.replaceChildren();
   playAgain.hidden = true;
   document.querySelector('[data-formation="analysis"]').hidden = !!human;
   flipped = player === "Black";
+  if (prefs.whiteAlwaysBottom) flipped = false;
   preview.classList.toggle("bot-game", !!player);
   document.querySelector("#preview-title").textContent = human
     ? "Play vs Computer · " + levelNames[activeMatch.level]
@@ -1166,9 +1615,279 @@ for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {
     const target = button.dataset.open;
     if (target === "analysis") return openBoard();
+    if (target === "settings") return openSettings();
     document.getElementById(target).showModal();
   };
 }
+
+// Settings modal wiring (Board & Pieces + Gameplay, persisted in localStorage).
+let draftPrefs = null;
+let demoLine;
+let demoFlipped = false;
+const settingsContent = settingsDialog.querySelector(".settings-content");
+const searchSettings = document.querySelector("#settings-search");
+const searchResults = document.querySelector("#settings-results");
+const themeStage = document.querySelector("#theme-stage");
+const prefControls = settingsDialog.querySelectorAll("[data-pref]");
+const speedChoices = settingsDialog.querySelectorAll('[name="anim-speed"]');
+const previewWin = document.querySelector("#preview-win");
+const previewSpeed = document.querySelector("#preview-speed");
+const gallery = document.querySelector("#piece-gallery");
+
+function appearanceChoice(container, name, values) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("role", "radio");
+  button.setAttribute("aria-label", name);
+  button.title = name;
+  Object.assign(button.dataset, values);
+  button.onclick = () => {
+    Object.assign(draftPrefs, values);
+    syncSettingsDraftUI();
+  };
+  container.append(button);
+  return button;
+}
+
+for (const theme of boardThemes) {
+  const button = appearanceChoice(boardThemesEl, theme.name, { theme: theme.id });
+  const sample = document.createElement("span");
+  sample.className = "theme-swatch";
+  applyBoardTheme(sample, theme.id);
+  button.append(sample, theme.name.split(" ")[theme.id === "green" ? 1 : 0]);
+}
+for (const [id, background] of Object.entries(backgrounds)) {
+  const button = appearanceChoice(document.querySelector("#backgrounds"), background.name, { background: id });
+  button.style.backgroundColor = background.color;
+  button.textContent = background.name;
+}
+for (const { name, theme, background } of presets) {
+  const button = appearanceChoice(document.querySelector("#presets"), name, { theme, background });
+  button.style.backgroundColor = backgrounds[background].color;
+  applyBoardTheme(button, theme);
+  const sample = document.createElement("span");
+  sample.className = "theme-preview preset-sample";
+  button.append(sample, name);
+}
+
+function pieceStrip(container, pieces, columns) {
+  container.replaceChildren();
+  for (const [index, piece] of [...pieces].entries()) {
+    const cell = document.createElement("i");
+    cell.className = (Math.floor(index / columns) + index % columns) % 2 ? "dark-square" : "light-square";
+    cell.dataset.piece = piece;
+    container.append(cell);
+  }
+}
+
+function renderDemo(move, reverse) {
+  renderGrid(themePreviewEl, demoFlipped, { position: demoLine.current, options: draftPrefs });
+  if (move) animateSlide({ move, reverse }, themePreviewEl, draftPrefs);
+}
+
+function previewMove() {
+  const reverse = !!demoLine.cursor;
+  demoLine.step("first");
+  const move = demoLine.choices(squareIndex("c2"), squareIndex("c5"))[0];
+  if (!reverse) demoLine.record(move.from, move.to);
+  renderDemo(move, reverse);
+}
+document.querySelector("#preview-move").onclick = previewMove;
+previewSpeed.onclick = () => {
+  themeStage.scrollIntoView({ block: "center" });
+  previewMove();
+};
+document.querySelector("#preview-flip").onclick = () => {
+  demoFlipped = !demoFlipped;
+  renderDemo();
+};
+
+function showResultEffect(surface, options, win) {
+  surface.querySelector(".celebration")?.remove();
+  surface.classList.toggle("result-motion", options.resultAnimations && !reducedMotion.matches);
+  if (!options.resultAnimations || !win || options.celebration === "none" || reducedMotion.matches) return;
+  const layer = document.createElement("div");
+  layer.className = "celebration " + options.celebration;
+  layer.setAttribute("aria-hidden", "true");
+  for (let i = 0; i < 32; i++) {
+    const bit = document.createElement("i");
+    bit.style.left = (i * 3 + 2) + "%";
+    bit.style.animationDelay = (i * 67 % 420) + "ms";
+    layer.append(bit);
+  }
+  surface.append(layer);
+  setTimeout(() => layer.remove(), 1750);
+}
+previewWin.onclick = () => {
+  themeStage.scrollIntoView({ block: "nearest" });
+  showResultEffect(themeStage, draftPrefs, true);
+};
+
+function activateTab(tab) {
+  for (const other of tab.parentElement.querySelectorAll('[role="tab"]')) {
+    const selectedTab = other === tab;
+    other.setAttribute("aria-selected", String(selectedTab));
+    other.tabIndex = selectedTab ? 0 : -1;
+    document.getElementById(other.getAttribute("aria-controls")).hidden = !selectedTab;
+  }
+  if (tab.dataset.settingsTab) settingsContent.scrollTop = 0;
+}
+for (const tab of settingsDialog.querySelectorAll('[role="tab"]')) {
+  tab.onclick = () => activateTab(tab);
+  tab.tabIndex = tab.getAttribute("aria-selected") === "true" ? 0 : -1;
+}
+settingsDialog.addEventListener("keydown", event => {
+  const control = event.target.closest('button[role="radio"], button[role="tab"]');
+  if (!control) return;
+  const group = [...control.parentElement.children];
+  const index = group.indexOf(control);
+  const target = { ArrowRight: index + 1, ArrowDown: index + 1, ArrowLeft: index - 1, ArrowUp: index - 1,
+    Home: 0, End: group.length - 1 }[event.key];
+  if (target == null) return;
+  event.preventDefault();
+  const next = group[(target + group.length) % group.length];
+  next.click();
+  next.focus();
+});
+
+function syncSettingsDraftUI() {
+  for (const group of settingsDialog.querySelectorAll('.subpanel [role="radiogroup"]')) {
+    let selectedButton;
+    for (const button of group.children) {
+      const active = Object.entries(button.dataset).every(([key, value]) => draftPrefs[key] === value);
+      button.setAttribute("aria-checked", String(active));
+      button.tabIndex = -1;
+      if (active) selectedButton = button;
+    }
+    (selectedButton || group.firstElementChild).tabIndex = 0;
+  }
+  themeNameEl.textContent = applyBoardTheme(themePreviewEl, draftPrefs.theme).name;
+  applyBoardTheme(gallery, draftPrefs.theme);
+  themeStage.style.backgroundColor = backgrounds[draftPrefs.background].color;
+  themePreviewEl.classList.toggle("no-coords", !draftPrefs.showCoords);
+  for (const input of prefControls) {
+    if (input.type === "checkbox") input.checked = draftPrefs[input.dataset.pref];
+    else input.value = draftPrefs[input.dataset.pref];
+  }
+  for (const radio of speedChoices) {
+    radio.checked = radio.value === draftPrefs.animSpeed;
+    radio.disabled = !draftPrefs.animations;
+  }
+  document.querySelector("#set-celebration").disabled = !draftPrefs.resultAnimations;
+  previewSpeed.disabled = !draftPrefs.animations || reducedMotion.matches;
+  previewWin.disabled = !draftPrefs.resultAnimations || draftPrefs.celebration === "none" || reducedMotion.matches;
+  document.querySelector("#castle-method-hint").textContent = castleHints[draftPrefs.castleMethod];
+  document.querySelector("#settings-save").disabled = Object.keys(defaultPrefs).every(key => prefs[key] === draftPrefs[key]);
+}
+
+reducedMotion.addEventListener("change", () => {
+  if (settingsDialog.open) syncSettingsDraftUI();
+});
+
+for (const input of prefControls) {
+  input.onchange = () => {
+    draftPrefs[input.dataset.pref] = input.type === "checkbox" ? input.checked : input.value;
+    syncSettingsDraftUI();
+    if (input.dataset.pref === "lastMove") {
+      if (draftPrefs.lastMove && !demoLine.cursor) previewMove();
+      else renderDemo();
+    }
+  };
+}
+for (const radio of speedChoices) {
+  radio.onchange = () => {
+    draftPrefs.animSpeed = radio.value;
+    syncSettingsDraftUI();
+    if (!previewSpeed.offsetWidth) previewMove();
+  };
+}
+
+function clearSettingsSearch() {
+  searchSettings.value = "";
+  searchResults.hidden = true;
+  searchResults.replaceChildren();
+}
+searchSettings.oninput = () => {
+  const query = searchSettings.value.trim().toLowerCase();
+  searchResults.replaceChildren();
+  searchResults.hidden = !query;
+  if (!query) return;
+  const targets = settingsDialog.querySelectorAll('[data-subtab], .toggle-text strong, .field-row > label, #anim-speed-group');
+  for (const target of targets) {
+    const label = target.getAttribute("aria-label") || target.textContent;
+    if (!label.toLowerCase().includes(query)) continue;
+    const button = document.createElement("button");
+    button.textContent = label;
+    button.onclick = () => {
+      clearSettingsSearch();
+      activateTab(document.getElementById(target.closest("section").getAttribute("aria-labelledby")));
+      if (target.dataset.subtab) activateTab(target);
+      const row = target.closest(".toggle-row, .field-row") || target;
+      row.scrollIntoView({ block: "nearest" });
+      (row.querySelector("input:enabled, select:enabled") || target).focus();
+    };
+    searchResults.append(button);
+  }
+  if (!searchResults.childElementCount) searchResults.textContent = "No matching settings";
+};
+searchSettings.onkeydown = event => {
+  if (event.key !== "Enter") return;
+  event.preventDefault(); // Don't pass Enter to a newly focused select.
+  searchResults.querySelector("button")?.click();
+};
+settingsDialog.oncancel = event => {
+  if (!searchResults.hidden) {
+    event.preventDefault();
+    clearSettingsSearch();
+    searchSettings.focus();
+  }
+};
+settingsDialog.querySelector(".settings-search").onfocusout = event => {
+  // WebKit focuses the dialog between a result's pointerdown and click.
+  if (event.relatedTarget && event.relatedTarget !== settingsDialog && !event.currentTarget.contains(event.relatedTarget)) {
+    clearSettingsSearch();
+  }
+};
+settingsDialog.addEventListener("pointerdown", event => {
+  if (!event.target.closest(".settings-search")) clearSettingsSearch();
+});
+
+function openSettings() {
+  settings.open = false;
+  closeMoveMenu();
+  draftPrefs = { ...prefs };
+  demoLine = new AnalysisLine();
+  demoFlipped = false;
+  clearSettingsSearch();
+  pieceStrip(gallery, "kqwrbnpKQWRBNP", 7);
+  for (const sample of settingsDialog.querySelectorAll(".preset-sample")) pieceStrip(sample, "nNpP", 2);
+  syncSettingsDraftUI();
+  renderDemo();
+  settingsDialog.showModal();
+  settingsContent.scrollTop = 0;
+}
+
+document.querySelector("#settings-reset").onclick = () => {
+  draftPrefs = { ...defaultPrefs };
+  syncSettingsDraftUI();
+  renderDemo();
+};
+document.querySelector("#settings-cancel").onclick = () => settingsDialog.close();
+document.querySelector("#settings-save").onclick = () => {
+  const orient = prefs.whiteAlwaysBottom !== draftPrefs.whiteAlwaysBottom;
+  prefs = { ...draftPrefs };
+  savePrefs();
+  if (orient && human) flipped = human === "Black" && !prefs.whiteAlwaysBottom;
+  applyPrefs();
+  settingsDialog.close();
+};
+settingsDialog.onclose = () => {
+  if (settingsDialog.open) return;
+  draftPrefs = demoLine = null;
+  for (const sample of settingsDialog.querySelectorAll(".theme-preview")) sample.replaceChildren();
+  themeStage.querySelector(".celebration")?.remove();
+};
+applyPrefs();
 
 document.querySelector("#bot-start").onclick = () => {
   cancelBot();
@@ -1187,6 +1906,8 @@ preview.onclose = () => {
   document.title = dashboardTitle;
   gameAudio.pause();
   drag = null;
+  clearResultTimer();
+  clearPremoves();
   expandEngineSettings(false);
   stopAnalysis();
   closeMoveMenu();

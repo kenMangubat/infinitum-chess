@@ -172,4 +172,17 @@ if ($css -notmatch '(?s)#preview\.bot-game #moves \{ display: none \}' -or
 if ($ui -notmatch '(?s)querySelector\("#choose-bot"\)\.onclick = \(\) => \{\s*gameResult\.close\(\);\s*preview\.close\(\);\s*setup\.showModal\(\);') {
     throw "Expected Choose another bot to close the finished game before opening setup"
 }
-Write-Output "Board sound asset and wiring checks passed"
+foreach ($cls in '.board .premove-queued', '.board .premove-next', '.board .premove-cancel', '.board button.premove-target::after') {
+    if (!$css.Contains($cls)) { throw "Missing premove style $cls" }
+}
+if (!$ui.Contains('resolvePremove(line.legal, next)') -or !$ui.Contains('premoveBoard(line.current, premoveQueue, human)')) {
+    throw "Missing premove queue and legality resolution wiring in dashboard.js"
+}
+$settingsTabs = [regex]::Matches($html, 'data-settings-tab="(\w+)"') | ForEach-Object { $_.Groups[1].Value }
+if (($settingsTabs -join ' ') -ne 'board gameplay') {
+    throw "Expected Settings to contain only Board & Pieces and Gameplay tabs"
+}
+foreach ($id in 'settings', 'panel-board', 'panel-gameplay', 'board-themes', 'theme-preview', 'settings-save', 'settings-cancel', 'set-auto-queen', 'set-castle-method', 'set-move-method') {
+    if (!$html.Contains('id="' + $id + '"')) { throw "Missing settings element $id" }
+}
+Write-Output "Board sound asset, premove, settings, and wiring checks passed"

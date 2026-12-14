@@ -431,4 +431,58 @@ assert.equal(game.root.children.length, 2);
 assert.equal(game.deleteFrom(v1), true);
 assert.equal(game.root.children.length, 1);
 
-console.log("Centralized Chess Infinitum movement, Wizard, zone, castling, promotion, checkmate, draw, and tree checks passed");
+// Unlimited multi-premove chaining and strict WASM-legal resolution/cancellation.
+game = new AnalysisLine();
+play(game, "e4", "e5"); // Black's turn; White queues a long chain of 7 premoves
+const chain = [
+  { from: at("c2"), to: at("c5"), choice: "" },
+  { from: at("c5"), to: at("c6"), choice: "" },
+  { from: at("c6"), to: at("c7"), choice: "" },
+  { from: at("c7"), to: at("c8"), choice: "" },
+  { from: at("c8"), to: at("c9"), choice: "" },
+  { from: at("c9"), to: at("c10"), choice: "Q" },
+  { from: at("c10"), to: at("f10"), choice: "" }
+];
+for (let i = 0; i < chain.length; ++i) {
+  const opts = premoveOptions(game.current, chain[i].from, chain[i].to, chain.slice(0, i), "White");
+  assert.ok(opts.some(m => (m.castle || m.promotion || "") === chain[i].choice), "Chain premove #" + i);
+}
+const virtualEnd = premoveBoard(game.current, chain, "White");
+assert.equal(virtualEnd.cells[at("f10")], "Q");
+assert.equal(virtualEnd.cells[at("c2")], ".");
+
+// Non-playable corner boundaries, Magic Square non-pawn premoves, and castling premoves.
+const zonePos = fixture({ f2: "R", e2: "P", a2: "R", c1: "R", h1: "R" }).current;
+assert.ok(premoveOptions(zonePos, at("f2"), at("e6"), [], "White").length > 0);  // Rook Magic Square projection
+assert.equal(premoveOptions(zonePos, at("e2"), at("f3"), [], "White").length, 1); // Pawn diagonal premove only (not Magic Square forward)
+assert.equal(premoveOptions(zonePos, at("e2"), at("f4"), [], "White").length, 0); // Pawns get no Magic Square projection
+assert.equal(premoveOptions(zonePos, at("a2"), at("a1"), [], "White").length, 0); // Non-playable corner
+assert.equal(premoveOptions(zonePos, at("f1"), at("g1"), [], "White").length, 2); // King step + K2 castle
+assert.equal(premoveOptions(zonePos, at("f1"), at("h1"), [], "White")[0].castle, "K2");
+assert.equal(premoveOptions(zonePos, at("f1"), at("d1"), [], "White")[0].castle, "Q3");
+
+// Legal premove executes; check, capture, pin, or Wizard immunity stops the premove immediately.
+game = new AnalysisLine();
+play(game, "e4", "e5");
+play(game, "f7", "f6");
+const legalPre = resolvePremove(game.legal, { from: at("g1"), to: at("f3"), choice: "" });
+assert.ok(legalPre && legalPre.from === at("g1") && legalPre.to === at("f3"));
+
+// Bot checks King -> unrelated premove must fail and stop queue.
+game = fixture({ a5: "R", f8: "r" }, "White");
+assert.equal(game.inCheck, true);
+assert.equal(resolvePremove(game.legal, { from: at("a5"), to: at("a6"), choice: "" }), null);
+
+// Bot captures premoved piece -> premove from that square must fail and stop queue.
+game = fixture({ a5: "r", d5: "R" }, "White"); // White's piece on a5 was replaced by Black rook
+assert.equal(resolvePremove(game.legal, { from: at("a5"), to: at("a6"), choice: "" }), null);
+
+// Bot pins premoved piece -> moving off the pin line must fail and stop queue.
+game = fixture({ f3: "R", f8: "r" }, "White");
+assert.equal(resolvePremove(game.legal, { from: at("f3"), to: at("a3"), choice: "" }), null);
+
+// Wizard King-immunity -> King premove onto opposing Wizard must fail.
+game = fixture({ e2: "w", a5: "R" }, "White");
+assert.equal(resolvePremove(game.legal, { from: at("f1"), to: at("e2"), choice: "" }), null);
+
+console.log("Centralized Chess Infinitum movement, Wizard, zone, castling, promotion, checkmate, draw, tree, and premove checks passed");

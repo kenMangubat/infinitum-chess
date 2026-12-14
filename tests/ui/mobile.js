@@ -65,6 +65,77 @@ async function layouts(page, mode) {
   }
 }
 
+async function testSettings(page) {
+  const tap = selector => page.locator(selector).tap();
+  const toggle = selector => tap(selector + " + .switch");
+  await tap(".dash-settings");
+  assert.equal(await page.locator("#theme-preview [data-square]").count(), 92);
+  assert.equal(await page.locator("#theme-preview .zone").count(), 8);
+  assert.equal(await page.locator("#theme-preview [data-piece]").count(), 30);
+  await tap('#board-themes [data-theme="green"]');
+  assert.equal(await page.locator("#theme-name").textContent(), "Tournament Green");
+  await tap("#preview-flip");
+  assert.equal(await page.locator("#theme-preview span").first().textContent(), "1");
+  await tap("#preview-move");
+  await page.waitForSelector('#theme-preview [data-square="52"][data-piece="P"]');
+  await tap("#sub-pieces");
+  assert.equal(await page.locator("#piece-gallery [data-piece]").count(), 14);
+  await tap("#sub-background");
+  await tap('#backgrounds [data-background="midnight"]');
+  await tap("#settings-cancel");
+  assert.equal(await page.evaluate(() => prefs.theme), "infinitum");
+  await tap(".dash-settings");
+  await tap("#sub-presets");
+  await tap('#presets [data-theme="walnut"]');
+  await toggle("#set-coords");
+  await toggle("#set-last-move");
+  assert.ok(await page.isDisabled("#preview-speed") && await page.isDisabled("#preview-win"));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await tap('label:has(input[value="natural"])');
+  // Turning on last-move highlights already played c2–c5. Preview now animates the return.
+  await page.waitForSelector('#theme-preview .last-move[data-square="52"][data-piece="P"]');
+  await tap("#preview-speed");
+  await page.waitForSelector('#theme-preview [data-square="82"][data-piece="P"]');
+  assert.ok(await page.locator("#theme-stage").evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    const area = el.closest(".settings-content").getBoundingClientRect();
+    return rect.top >= area.top && rect.bottom <= area.bottom;
+  }));
+  await page.selectOption("#set-celebration", "confetti");
+  await tap("#preview-win");
+  await page.waitForSelector("#theme-stage .celebration.confetti");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.waitForFunction(() => reducedMotion.matches);
+  await page.locator("#settings-search").fill("legal");
+  await tap("#settings-results button");
+  await toggle("#set-show-legal");
+  await page.selectOption("#set-castle-method", "rook");
+  await tap("#settings-save");
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem("infinitum-settings")));
+  assert.equal(saved.theme, "walnut");
+  assert.equal(saved.background, "cocoa");
+  assert.equal(saved.animSpeed, "natural");
+  assert.equal(saved.celebration, "confetti");
+  assert.equal(saved.castleMethod, "rook");
+  assert.ok(!saved.showCoords && !saved.showLegal && saved.lastMove);
+  await page.reload();
+  await tap("[data-open=analysis]");
+  await page.waitForSelector(".board.no-coords");
+  assert.equal(await page.evaluate(() => getComputedStyle(preview).backgroundColor), "rgb(53, 37, 31)");
+  await tap('.board [data-square="64"]');
+  assert.equal(await page.locator(".board .target").count(), 0);
+  await tap('.board [data-square="54"]');
+  assert.equal(await page.locator(".board .last-move").count(), 2);
+  await tap(".board-settings summary");
+  await tap('.board-settings [data-open="settings"]');
+  await tap("#preview-move");
+  await tap("#settings-reset");
+  await tap("#settings-save");
+  assert.equal(await page.locator(".board.no-coords, .board .last-move").count(), 0);
+  assert.equal(await page.locator("#moves [aria-current]").textContent(), "e5");
+  await tap('#preview button[aria-label="Close"]');
+}
+
 async function test(browser) {
   const page = await browser.newPage({
     viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true,
@@ -84,6 +155,7 @@ async function test(browser) {
   const destination = '[data-square="54"]';
   const rotate = () => page.setViewportSize({ width: 360, height: 640 });
   await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
+  await testSettings(page);
   await tap("[data-open=analysis]");
   await page.waitForSelector(".board-arrows polygon");
   assert.equal(await page.locator('[data-square="15"][data-piece="w"], [data-square="85"][data-piece="W"]').count(), 2);
