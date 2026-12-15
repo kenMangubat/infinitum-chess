@@ -613,7 +613,14 @@ async function testGameReview() {
   // Mate throwaway and mate allowance are always blunders.
   assert.equal(classifyReviewMove(29997, 80, 2, 1, "Wf9#", {}).tag, "blunder");
   assert.equal(classifyReviewMove(20, -29998, 2, 1, "Kf2", {}).tag, "blunder");
-  console.log("GameReviewer same-depth accuracy, resignation immunity, forced moves, and mate classification passed");
+  // Brilliant (sacrifice + top move + clear gap), Great (only winning move), Miss (failed to punish big win while staying equal).
+  assert.equal(classifyReviewMove(180, 180, 1, 1, "", { secondScore: 40, sacrifice: true }).tag, "brilliant");
+  assert.equal(classifyReviewMove(220, 220, 1, 1, "", { secondScore: -40, sacrifice: false, obviousCapture: false }).tag, "great");
+  assert.equal(classifyReviewMove(220, 220, 1, 1, "", { secondScore: -40, sacrifice: false, obviousCapture: true }).tag, "best");
+  assert.equal(classifyReviewMove(340, 20, 2, 1, "Wxf7+", {}).tag, "miss");
+  assert.equal(classifyReviewMove(30, 15, 2, 1, "Nf3", {}).tag, "excellent");
+  assert.equal(classifyReviewMove(30, -10, 2, 1, "Nf3", {}).tag, "good");
+  console.log("GameReviewer same-depth accuracy, resignation immunity, forced moves, Brilliant/Great/Miss, and mate classification passed");
 }
 
 if (process.argv.includes("--self-play")) selfPlay();

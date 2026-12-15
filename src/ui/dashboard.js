@@ -475,7 +475,9 @@ function renderArrows() {
 function paintArrows() {
   arrowFrame = null;
   if (!preview.open) return;
-  if (!engineLines.length && !boardArrows.size && !arrowDrag) {
+  const activeReview = !human && reviewData && line?.node ? reviewData.byNode.get(line.node.id) : null;
+  const badgeSq = activeReview && line.current.to != null ? line.current.to : null;
+  if (!engineLines.length && !boardArrows.size && !arrowDrag && badgeSq === null) {
     arrowLayer.replaceChildren();
     return;
   }
@@ -496,6 +498,31 @@ function paintArrows() {
   if (arrowDrag && arrowDrag.to !== null && arrowDrag.to !== arrowDrag.from) {
     const el = buildArrowElements(bRect, arrowDrag.from, arrowDrag.to, arrowDrag.color, 0.58);
     if (el) frag.append(el);
+  }
+  if (badgeSq !== null) {
+    const pos = squareCenter(badgeSq, bRect);
+    if (pos) {
+      const ns = "http://www.w3.org/2000/svg";
+      const badgeSize = Math.max(18, Math.min(32, pos.size * 0.41));
+      const bx = Math.min(bRect.width - badgeSize - 1, pos.x + pos.size * 0.5 - badgeSize * 0.8);
+      const by = Math.max(1, pos.y - pos.size * 0.5 - badgeSize * 0.2);
+      const g = document.createElementNS(ns, "g");
+      g.setAttribute("class", "board-review-badge");
+      const ring = document.createElementNS(ns, "circle");
+      ring.setAttribute("cx", bx + badgeSize / 2);
+      ring.setAttribute("cy", by + badgeSize / 2);
+      ring.setAttribute("r", badgeSize * 0.51);
+      ring.setAttribute("fill", "#211f1c");
+      ring.setAttribute("fill-opacity", "0.85");
+      const img = document.createElementNS(ns, "image");
+      img.setAttribute("href", "assets/icons/classifications/" + activeReview.tag + ".svg");
+      img.setAttribute("x", bx);
+      img.setAttribute("y", by);
+      img.setAttribute("width", badgeSize);
+      img.setAttribute("height", badgeSize);
+      g.append(ring, img);
+      frag.append(g);
+    }
   }
   arrowLayer.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
   arrowLayer.replaceChildren(frag);
@@ -688,6 +715,8 @@ suggest.onclick = () => compute(false);
 
 function showEvaluation(text, balance) {
   scoreEl.textContent = text;
+  if (!text) delete scoreEl.dataset.lead;
+  else scoreEl.dataset.lead = balance > 0.03 ? "white" : balance < -0.03 ? "black" : "even";
   evaluation.style.setProperty("--white", (50 + 50 * balance) + "%");
   const description = text ? "Evaluation from White’s perspective: " + text : "Evaluating position";
   evaluation.setAttribute("aria-label", description);
@@ -721,6 +750,7 @@ function clearGameReview() {
     reviewMoveNote.hidden = true;
     reviewBarFill.style.width = "0%";
   }
+  if (preview.open) renderArrows();
 }
 
 function syncReviewUI() {
@@ -738,23 +768,33 @@ function syncReviewUI() {
     if (depthBadge) depthBadge.textContent = reviewData.depthRange ? "Depth " + reviewData.depthRange : "";
     document.querySelector("#acc-white").textContent = w.accuracy !== null ? w.accuracy.toFixed(1) + "%" : "—";
     document.querySelector("#acc-black").textContent = b.accuracy !== null ? b.accuracy.toFixed(1) + "%" : "—";
-    document.querySelector("#rc-best").textContent = w.best;
-    document.querySelector("#rc-best-b").textContent = b.best;
-    document.querySelector("#rc-inacc").textContent = w.inaccuracy;
-    document.querySelector("#rc-inacc-b").textContent = b.inaccuracy;
-    document.querySelector("#rc-mistake").textContent = w.mistake;
-    document.querySelector("#rc-mistake-b").textContent = b.mistake;
-    document.querySelector("#rc-blunder").textContent = w.blunder;
-    document.querySelector("#rc-blunder-b").textContent = b.blunder;
+    const setCounts = (id, wVal, bVal) => {
+      const wEl = document.querySelector("#" + id);
+      const bEl = document.querySelector("#" + id + "-b");
+      if (wEl) wEl.textContent = wVal;
+      if (bEl) bEl.textContent = bVal;
+      wEl?.closest(".rc-cell")?.classList.toggle("empty", wVal + bVal === 0);
+    };
+    setCounts("rc-brilliant", w.brilliant || 0, b.brilliant || 0);
+    setCounts("rc-great", w.great || 0, b.great || 0);
+    setCounts("rc-best", w.best || 0, b.best || 0);
+    setCounts("rc-good", (w.excellent || 0) + (w.good || 0), (b.excellent || 0) + (b.good || 0));
+    setCounts("rc-inacc", w.inaccuracy || 0, b.inaccuracy || 0);
+    setCounts("rc-mistake", w.mistake || 0, b.mistake || 0);
+    setCounts("rc-miss", w.miss || 0, b.miss || 0);
+    setCounts("rc-blunder", w.blunder || 0, b.blunder || 0);
     const info = reviewData.byNode.get(line.node.id);
     if (info) {
       const labels = {
+        brilliant: "Brilliant",
+        great: "Great move",
         best: "Best move",
         excellent: "Excellent",
         good: "Good move",
         forced: "Forced move",
         inaccuracy: "Inaccuracy",
         mistake: "Mistake",
+        miss: "Miss",
         blunder: "Blunder"
       };
       const beforeText = scoreLabel(info.evalBefore || 0);
@@ -763,12 +803,16 @@ function syncReviewUI() {
         : info.bestNotation ? "Best was " + info.bestNotation + " (" + beforeText + " → " + afterText + ")"
         : afterText;
       reviewMoveNote.dataset.tag = info.tag;
-      reviewMoveNote.textContent = labels[info.tag] + " · " + evalDetail;
+      const noteIcon = document.querySelector("#review-note-icon");
+      const noteText = document.querySelector("#review-note-text");
+      if (noteIcon) noteIcon.src = "assets/icons/classifications/" + info.tag + ".svg";
+      if (noteText) noteText.textContent = labels[info.tag] + " · " + evalDetail;
       reviewMoveNote.hidden = false;
     } else {
       delete reviewMoveNote.dataset.tag;
       reviewMoveNote.hidden = true;
     }
+    renderArrows();
   }
 }
 
@@ -965,7 +1009,7 @@ function moveButton(node, showNum = false) {
   const button = document.createElement("button");
   button.dataset.node = node.id;
   const review = reviewData?.byNode.get(node.id);
-  if (review && !["good", "forced"].includes(review.tag)) button.dataset.review = review.tag;
+  if (review) button.dataset.review = review.tag;
   const turnNum = node.moveNumber;
   const white = node.parent.pos.side === "White";
   const prefix = showNum ? turnNum + (white ? "." : "...") + " " : "";
@@ -1569,9 +1613,11 @@ function showGameResult(reason, delayMs = 0) {
   summaryEl.dataset.reason = summary;
 
   const badge = document.querySelector("#result-badge");
-  badge.classList.toggle("loss", !!winner && winner !== human);
-  badge.classList.toggle("draw", !winner);
-  badge.innerHTML = '<svg aria-hidden="true"><use href="' + (!winner ? "#draw-icon" : winner === human ? "#crown" : "#flag") + '"/></svg>';
+  const outcome = !winner ? "draw" : winner === human ? "win" : "loss";
+  gameResult.dataset.outcome = outcome;
+  badge.classList.toggle("loss", outcome === "loss");
+  badge.classList.toggle("draw", outcome === "draw");
+  badge.innerHTML = '<svg aria-hidden="true"><use href="' + (!winner ? "#draw-icon" : winner === human ? "#crown" : "#result-flag") + '"/></svg>';
 
   document.querySelector("#result-score").textContent = winner === "White" ? "1 – 0" : winner === "Black" ? "0 – 1" : "½ – ½";
   for (const sideEl of document.querySelectorAll("[data-result-side]")) {

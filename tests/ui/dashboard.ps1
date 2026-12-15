@@ -185,7 +185,14 @@ if (($settingsTabs -join ' ') -ne 'board gameplay') {
 foreach ($id in 'settings', 'panel-board', 'panel-gameplay', 'board-themes', 'theme-preview', 'settings-save', 'settings-cancel', 'set-auto-queen', 'set-castle-method', 'set-move-method') {
     if (!$html.Contains('id="' + $id + '"')) { throw "Missing settings element $id" }
 }
-foreach ($id in 'copy-result-pgn', 'result-matchup', 'result-stats', 'game-review', 'request-review', 'review-progress', 'review-summary', 'review-move-note') {
+foreach ($id in 'copy-result-pgn', 'result-matchup', 'result-stats', 'game-review', 'request-review', 'review-progress', 'review-summary', 'review-move-note', 'review-note-icon', 'review-note-text') {
     if (!$html.Contains('id="' + $id + '"')) { throw "Missing game review / result element $id" }
 }
-Write-Output "Board sound asset, premove, settings, review, and wiring checks passed"
+foreach ($icon in 'brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced') {
+    $svgFile = Join-Path $root "assets/icons/classifications/$icon.svg"
+    if (!(Test-Path -LiteralPath $svgFile)) { throw "Missing classification icon assets/icons/classifications/$icon.svg" }
+    [xml]$parsed = Get-Content -Raw $svgFile
+    if ($parsed.svg.viewBox -ne '0 0 64 64') { throw "Unexpected viewBox in $icon.svg" }
+    if (!$css.Contains('[data-review="' + $icon + '"]')) { throw "Missing CSS review icon mapping for $icon" }
+}
+Write-Output "Board sound asset, premove, settings, review icons, and wiring checks passed"

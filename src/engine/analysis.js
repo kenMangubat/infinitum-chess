@@ -246,8 +246,47 @@ function scoreToWinPct(score, side) {
   return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
 }
 
+function reviewPieceValue(piece) {
+  switch ((piece || "").toUpperCase()) {
+    case "P": return 100;
+    case "N": return 325;
+    case "B": return 360;
+    case "R": return 525;
+    case "Q": return 925;
+    case "W": return 1025;
+    default: return 0;
+  }
+}
+
+function isMoveSacrifice(pos, move, apply, moves) {
+  const movedVal = reviewPieceValue(pos.cells[move.from]);
+  if (movedVal < 325) return false;
+  const capSq = move.captureAt ?? move.to;
+  const capturedVal = move.capture ? reviewPieceValue(pos.cells[capSq]) : 0;
+  if (movedVal - capturedVal < 200) return false;
+  const after = apply(pos, move);
+  const replies = moves(after);
+  for (const reply of replies) {
+    if (reply.to !== move.to) continue;
+    const attackerVal = reviewPieceValue(after.cells[reply.from]);
+    const afterCap = apply(after, reply);
+    const recaps = moves(afterCap);
+    const canWinBack = recaps.some(rc => rc.to === move.to && attackerVal >= movedVal - 150);
+    if (!canWinBack) return true;
+  }
+  return false;
+}
+
 function classifyReviewMove(bestMoverScore, playedMoverScore, playedCode, bestCode, bestNotation, meta = {}) {
-  const { onlyMove = false, evalBefore = 0, evalAfter = 0, depth = 0 } = meta;
+  const {
+    onlyMove = false,
+    evalBefore = 0,
+    evalAfter = 0,
+    depth = 0,
+    secondScore = null,
+    sacrifice = false,
+    obviousCapture = false
+  } = meta;
   if (onlyMove) {
     return {
       tag: "forced",
@@ -272,13 +311,29 @@ function classifyReviewMove(bestMoverScore, playedMoverScore, playedCode, bestCo
   const missedMate = bestMoverScore >= 29000 && playedMoverScore < 29000;
   const competitive = Math.abs(bestMoverScore) < 600 || playedMoverScore < 450;
 
+  const secondWin = secondScore !== null ? scoreToWinPct(secondScore, "White") : null;
+  const secondWinGap = secondWin !== null ? Math.max(0, beforeWin - secondWin) : 0;
+  const secondCpGap = secondScore !== null ? Math.max(0, bestMoverScore - secondScore) : 0;
+
   let tag = "good";
-  if (isTop || (winLoss <= 0.5 && cpLoss <= 8 && !missedMate)) {
-    tag = "best";
+  const nearBest = isTop || (winLoss <= 0.5 && cpLoss <= 8 && !missedMate);
+  if (nearBest) {
+    if (sacrifice && playedMoverScore >= -30 && bestMoverScore < 650 && (secondWinGap >= 6.5 || secondCpGap >= 75)) {
+      tag = "brilliant";
+    } else if (!obviousCapture && playedMoverScore >= -120 && bestMoverScore < 700 && (secondWinGap >= 14.0 || secondCpGap >= 190)) {
+      tag = "great";
+    } else {
+      tag = "best";
+    }
   } else if (allowedMate || threwMate || winLoss > 20.0 || (competitive && cpLoss >= 260)) {
-    tag = "blunder";
+    // Classic Miss: failed to capitalize on a big non-mate winning chance while staying roughly equal.
+    const wasBigChance = !threwMate && bestMoverScore >= 250 && beforeWin >= 70;
+    const stayedPlayable = !allowedMate && playedMoverScore >= -65 && playedMoverScore <= 125;
+    tag = (wasBigChance && stayedPlayable) ? "miss" : "blunder";
   } else if (missedMate || winLoss > 10.0 || (competitive && cpLoss >= 130)) {
-    tag = "mistake";
+    const wasBigChance = (missedMate || bestMoverScore >= 260) && beforeWin >= 72;
+    const stayedPlayable = playedMoverScore >= -50 && playedMoverScore <= 120;
+    tag = (wasBigChance && stayedPlayable) ? "miss" : "mistake";
   } else if (winLoss > 5.0 || (competitive && cpLoss >= 60)) {
     tag = "inaccuracy";
   } else if (winLoss <= 2.2 && cpLoss <= 25) {
@@ -290,7 +345,7 @@ function classifyReviewMove(bestMoverScore, playedMoverScore, playedCode, bestCo
     cpLoss,
     accuracy,
     onlyMove: false,
-    bestNotation: (isTop || tag === "best") ? "" : (bestNotation || ""),
+    bestNotation: (isTop || ["brilliant", "great", "best"].includes(tag)) ? "" : (bestNotation || ""),
     evalBefore,
     evalAfter,
     depth
@@ -342,7 +397,7 @@ function reviewWorkerMain(job) {
     if (!legal.length) {
       reports.push({
         bestScore: 0, playedScore: 0, best: 0, bestNotation: "",
-        depth: 0, onlyMove: true, sign
+        depth: 0, onlyMove: true, sign, secondScore: null, sacrifice: false, obviousCapture: false
       });
       postMessage({ progress: i + 1, total: totalMoves });
       history.push(pos);
@@ -362,7 +417,7 @@ function reviewWorkerMain(job) {
       }
       reports.push({
         bestScore: s, playedScore: s, best: roots[0], bestNotation: "",
-        depth: dDone, onlyMove: true, sign
+        depth: dDone, onlyMove: true, sign, secondScore: null, sacrifice: false, obviousCapture: false
       });
       postMessage({ progress: i + 1, total: totalMoves });
       history.push(pos);
@@ -401,6 +456,26 @@ function reviewWorkerMain(job) {
       }
     }
 
+    // When the player found a top-tier move, probe the 2nd-best move with a floor cutoff
+    // to detect genuine Great (!) only-moves and Brilliant (!!) piece sacrifices.
+    let secondScore = null;
+    let sacrifice = false;
+    let obviousCapture = false;
+    const playedMove = legal.find(m => encode(m) === playedCode);
+    if (playedMove && (playedCode === best || bestScore - playedScore <= 8) && roots.length >= 2) {
+      const others = roots.filter(r => r !== best);
+      const floor = Math.max(-31000, bestScore - 300);
+      load(pos);
+      const s2 = searchRoot(api, Math.min(depth, 6), others, null, floor);
+      secondScore = s2 === null ? floor : s2;
+      sacrifice = isMoveSacrifice(pos, playedMove, apply, moves);
+      // Simple recaptures of equal/higher value on the previous move's destination square are routine, not Great.
+      const capSq = playedMove.captureAt ?? playedMove.to;
+      const capVal = playedMove.capture ? reviewPieceValue(pos.cells[capSq]) : 0;
+      const movedVal = reviewPieceValue(pos.cells[playedMove.from]);
+      obviousCapture = Boolean(playedMove.capture && playedMove.to === pos.to && capVal >= movedVal - 100);
+    }
+
     let bestNotation = "";
     if (best && best !== playedCode) {
       const bestMove = legal.find(m => encode(m) === best);
@@ -411,7 +486,8 @@ function reviewWorkerMain(job) {
       }
     }
     reports.push({
-      bestScore, playedScore, best, bestNotation, depth, onlyMove: false, sign
+      bestScore, playedScore, best, bestNotation, depth, onlyMove: false, sign,
+      secondScore, sacrifice, obviousCapture
     });
     postMessage({ progress: i + 1, total: totalMoves });
     history.push(pos);
@@ -435,7 +511,7 @@ class GameReviewer {
     for (let n = line.root; n; n = n.children[0]) chain.push(n);
     if (chain.length < 2) return onComplete(null);
     const positions = chain.map(n => n.pos);
-    const source = [squareName, moveNotation, createCore, searchRoot, reviewWorkerMain]
+    const source = [squareName, moveNotation, createCore, searchRoot, reviewPieceValue, isMoveSacrifice, reviewWorkerMain]
       .map(fn => fn.toString()).join("\n") +
       "\nonmessage = e => reviewWorkerMain(e.data);";
     const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
@@ -465,8 +541,8 @@ class GameReviewer {
       const byNode = new Map();
       const entries = { White: [], Black: [] };
       const summary = {
-        White: { accuracy: null, count: 0, best: 0, excellent: 0, good: 0, forced: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
-        Black: { accuracy: null, count: 0, best: 0, excellent: 0, good: 0, forced: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
+        White: { accuracy: null, count: 0, brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, forced: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 },
+        Black: { accuracy: null, count: 0, brilliant: 0, great: 0, best: 0, excellent: 0, good: 0, forced: 0, inaccuracy: 0, mistake: 0, miss: 0, blunder: 0 }
       };
       let minD = Infinity, maxD = 0;
       for (let i = 1; i < chain.length; ++i) {
@@ -485,7 +561,15 @@ class GameReviewer {
           node.pos.moveCode,
           rep.best,
           rep.bestNotation,
-          { onlyMove: rep.onlyMove, evalBefore, evalAfter, depth: rep.depth }
+          {
+            onlyMove: rep.onlyMove,
+            evalBefore,
+            evalAfter,
+            depth: rep.depth,
+            secondScore: rep.secondScore,
+            sacrifice: rep.sacrifice,
+            obviousCapture: rep.obviousCapture
+          }
         );
         byNode.set(node.id, info);
         entries[mover].push({ ...info, bestMoverScore: rep.bestScore });
