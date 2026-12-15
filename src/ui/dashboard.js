@@ -484,9 +484,10 @@ function paintArrows() {
   const frag = document.createDocumentFragment();
   // Paint the strongest suggestion last, below the player's annotations.
   for (let i = engineLines.length - 1; i >= 0; --i) {
-    const { from, to } = engineLines[i].move;
-    const el = i === 0 ? buildArrowElements(bRect, from, to, "engine")
-      : buildArrowElements(bRect, from, to, "alternative", 0.5);
+    const move = engineLines[i].move;
+    const target = move.castle && prefs.castleMethod === "rook" ? move.rookFrom : move.to;
+    const el = i === 0 ? buildArrowElements(bRect, move.from, target, "engine")
+      : buildArrowElements(bRect, move.from, target, "alternative", 0.5);
     if (el) frag.append(el);
   }
   for (const arrow of boardArrows.values()) {
@@ -704,7 +705,8 @@ function compute(play) {
       }, wait);
     } else {
       selectSquare(move.from);
-      board.querySelector('[data-index="' + move.to + '"]').classList.add("suggested");
+      const target = move.castle && prefs.castleMethod === "rook" ? move.rookFrom : move.to;
+      board.querySelector('[data-index="' + target + '"]')?.classList.add("suggested");
       turn.textContent = moveNotation(move, line.legal);
     }
   }, play ? activeMatch.level : 3, { hint: !play, budgetMs: play ? targetDelay : 1000 });
@@ -847,7 +849,9 @@ const engineOptions = document.querySelector("#engine-options");
 const searchTime = document.querySelector("#search-time");
 const lineCount = document.querySelector("#multi-lines");
 const threadCount = document.querySelector("#threads");
-threadCount.max = Math.min(4, navigator.hardwareConcurrency || 1);
+const maxThreads = Math.min(4, navigator.hardwareConcurrency || 1);
+threadCount.max = maxThreads;
+threadCount.value = Math.min(maxThreads, Math.max(1, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
 threadCount.disabled = threadCount.max === "1";
 
 function expandEngineSettings(open) {
@@ -1524,7 +1528,9 @@ navigation.onclick = event => {
   if (button && !button.disabled) navigate(button.dataset.step);
 };
 
-preview.addEventListener("keydown", event => {
+function handlePreviewKeydown(event) {
+  if (!preview.open || !line) return;
+  if (settingsDialog.open || formation.open || choice.open || gameConfirm.open || gameResult.open) return;
   if (event.key === "Escape" && !engineOptions.hidden && !settings.open && moveMenu.hidden) {
     event.preventDefault();
     expandEngineSettings(false);
@@ -1532,7 +1538,15 @@ preview.addEventListener("keydown", event => {
     return;
   }
   if (engineOptions.contains(event.target)) return;
-  const keys = { Home: "first", ArrowLeft: "previous", ArrowRight: "next", End: "last" };
+  if (event.target?.closest?.("input, select, textarea")) return;
+  const keys = {
+    Home: "first",
+    ArrowUp: "first",
+    ArrowLeft: "previous",
+    ArrowRight: "next",
+    ArrowDown: "last",
+    End: "last"
+  };
   if (event.key === "Escape" && !moveMenu.hidden) {
     event.preventDefault();
     closeMoveMenu();
@@ -1550,7 +1564,8 @@ preview.addEventListener("keydown", event => {
     event.preventDefault();
     navigate(keys[event.key]);
   }
-});
+}
+window.addEventListener("keydown", handlePreviewKeydown);
 preview.addEventListener("click", event => {
   if (!settings.contains(event.target)) settings.open = false;
   if (!moveMenu.contains(event.target)) closeMoveMenu();
