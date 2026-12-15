@@ -238,12 +238,12 @@ function clearPremoves(flashSquares = []) {
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const botPaceRanges = { 1: [550, 900], 2: [750, 1200], 3: [950, 1450] };
 const markColors = {
-  orange: { sq: "rgba(235, 97, 80, 0.62)", arrow: "#f0a52b" },
+  orange: { sq: "rgba(235, 97, 80, 0.8)", arrow: "#ffaa00" },
   engine: { arrow: "#81b64c" },
   alternative: { arrow: "#7a756d" },
-  green:  { sq: "rgba(129, 182, 76, 0.58)", arrow: "#81b64c" },
-  blue:   { sq: "rgba(82, 176, 220, 0.58)", arrow: "#4aa3df" },
-  red:    { sq: "rgba(224, 92, 82, 0.58)", arrow: "#d9534f" }
+  green:  { sq: "rgba(172, 206, 89, 0.8)", arrow: "#75b936" },
+  blue:   { sq: "rgba(82, 176, 220, 0.8)", arrow: "#52b0dc" },
+  red:    { sq: "rgba(235, 97, 80, 0.8)", arrow: "#f85537" }
 };
 
 function annotationColor(event) {
@@ -392,7 +392,7 @@ function squareCenter(index, boardRect) {
   };
 }
 
-function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
+function buildArrowElements(bRect, from, to, colorName, opacity = 0.64) {
   const a = squareCenter(from, bRect);
   const b = squareCenter(to, bRect);
   if (!a || !b || from === to) return null;
@@ -402,11 +402,11 @@ function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
   const fill = (markColors[colorName] || markColors.orange).arrow;
   g.setAttribute("opacity", opacity);
 
+  // Exact Chess.com SVG arrow proportions (2.75 / 6.5 / 4.5 / 4.5 on a 12.5-unit square).
   const size = a.size;
-  const halfShaft = size * 0.085;
-  const halfHead = size * 0.22;
-  const headL = size * 0.37;
-  const tipInset = size * 0.05;
+  const halfShaft = size * 0.11;
+  const halfHead = size * 0.26;
+  const headL = size * 0.36;
 
   const fx = from % 10, fy = Math.floor(from / 10);
   const tx = to % 10, ty = Math.floor(to / 10);
@@ -430,10 +430,9 @@ function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
     const u2x = d2x / len2, u2y = d2y / len2;
     const n2x = -u2y, n2y = u2x;
 
-    const startDist = Math.min(size * 0.2, len1 * 0.22);
+    const startDist = Math.min(size * 0.36, len1 * 0.36);
     const sx = a.x + u1x * startDist, sy = a.y + u1y * startDist;
-    const tipX = b.x - u2x * tipInset, tipY = b.y - u2y * tipInset;
-    const baseX = tipX - u2x * headL, baseY = tipY - u2y * headL;
+    const baseX = b.x - u2x * headL, baseY = b.y - u2y * headL;
     const mx = n1x + n2x, my = n1y + n2y;
 
     pts = [
@@ -441,7 +440,7 @@ function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
       `${cornerX + mx * halfShaft},${cornerY + my * halfShaft}`,
       `${baseX + n2x * halfShaft},${baseY + n2y * halfShaft}`,
       `${baseX + n2x * halfHead},${baseY + n2y * halfHead}`,
-      `${tipX},${tipY}`,
+      `${b.x},${b.y}`,
       `${baseX - n2x * halfHead},${baseY - n2y * halfHead}`,
       `${baseX - n2x * halfShaft},${baseY - n2y * halfShaft}`,
       `${cornerX - mx * halfShaft},${cornerY - my * halfShaft}`,
@@ -453,16 +452,15 @@ function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
     const ux = dx / len, uy = dy / len;
     const nx = -uy, ny = ux;
 
-    const startDist = Math.min(size * 0.2, len * 0.22);
+    const startDist = Math.min(size * 0.36, Math.max(0, len - headL) * 0.56);
     const sx = a.x + ux * startDist, sy = a.y + uy * startDist;
-    const tipX = b.x - ux * tipInset, tipY = b.y - uy * tipInset;
-    const baseX = tipX - ux * headL, baseY = tipY - uy * headL;
+    const baseX = b.x - ux * headL, baseY = b.y - uy * headL;
 
     pts = [
       `${sx + nx * halfShaft},${sy + ny * halfShaft}`,
       `${baseX + nx * halfShaft},${baseY + ny * halfShaft}`,
       `${baseX + nx * halfHead},${baseY + ny * halfHead}`,
-      `${tipX},${tipY}`,
+      `${b.x},${b.y}`,
       `${baseX - nx * halfHead},${baseY - ny * halfHead}`,
       `${baseX - nx * halfShaft},${baseY - ny * halfShaft}`,
       `${sx - nx * halfShaft},${sy - ny * halfShaft}`
@@ -498,16 +496,19 @@ function paintArrows() {
   for (let i = engineLines.length - 1; i >= 0; --i) {
     const move = engineLines[i].move;
     const target = move.castle && prefs.castleMethod === "rook" ? move.rookFrom : move.to;
-    const el = i === 0 ? buildArrowElements(bRect, move.from, target, "engine")
-      : buildArrowElements(bRect, move.from, target, "alternative", 0.5);
+    const el = i === 0 ? buildArrowElements(bRect, move.from, target, "engine", 0.72)
+      : buildArrowElements(bRect, move.from, target, "alternative", 0.48);
     if (el) frag.append(el);
   }
-  for (const arrow of boardArrows.values()) {
-    const el = buildArrowElements(bRect, arrow.from, arrow.to, arrow.color);
+  const dragKey = arrowDrag && arrowDrag.to !== null && arrowDrag.to !== arrowDrag.from
+    ? arrowDrag.from + ":" + arrowDrag.to : null;
+  for (const [key, arrow] of boardArrows) {
+    if (key === dragKey) continue;
+    const el = buildArrowElements(bRect, arrow.from, arrow.to, arrow.color, 0.64);
     if (el) frag.append(el);
   }
-  if (arrowDrag && arrowDrag.to !== null && arrowDrag.to !== arrowDrag.from) {
-    const el = buildArrowElements(bRect, arrowDrag.from, arrowDrag.to, arrowDrag.color, 0.58);
+  if (dragKey) {
+    const el = buildArrowElements(bRect, arrowDrag.from, arrowDrag.to, arrowDrag.color, 0.64);
     if (el) frag.append(el);
   }
   if (badgeSq !== null) {
@@ -1338,6 +1339,7 @@ board.onpointerdown = event => {
       updateSession();
       return;
     }
+    if (selected !== null) selectSquare(null);
     const sqTile = event.target.closest("[data-square]");
     if (!sqTile) return;
     const from = Number(sqTile.dataset.square);
