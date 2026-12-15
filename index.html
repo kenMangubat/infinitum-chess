@@ -422,72 +422,65 @@
               <span class="review-title">Game Review</span>
               <span id="review-depth" class="review-depth"></span>
             </div>
-            <div class="review-acc-row">
-              <div class="review-acc review-acc-white">
-                <img src="assets/pieces/wK.svg" alt="" width="18" height="18">
-                <span class="acc-side">White</span>
-                <strong id="acc-white" class="acc-pill acc-pill-white">—</strong>
-              </div>
-              <div class="review-acc review-acc-black">
-                <img src="assets/pieces/bK.svg" alt="" width="18" height="18">
-                <span class="acc-side">Black</span>
-                <strong id="acc-black" class="acc-pill acc-pill-black">—</strong>
-              </div>
+            <div id="review-acc" class="review-acc">
+              <img id="review-acc-icon" src="assets/pieces/wK.svg" alt="" width="20" height="20">
+              <span id="review-acc-label" class="acc-side">Your Accuracy</span>
+              <strong id="acc-user" class="acc-pill acc-pill-white">—</strong>
             </div>
-            <div class="review-counts" aria-label="Move classification counts for White and Black">
-              <div class="rc-cell rc-brilliant" title="Brilliant moves (White / Black)">
+            <div class="review-counts" aria-label="Your move classification counts">
+              <div class="rc-cell rc-brilliant" title="Brilliant moves">
                 <img class="rc-icon" src="assets/icons/classifications/brilliant.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-brilliant">0</strong><i aria-hidden="true">/</i><strong id="rc-brilliant-b">0</strong></span>
+                  <strong id="rc-brilliant" class="rc-val">0</strong>
                   <span class="rc-lbl">Brilliant</span>
                 </div>
               </div>
-              <div class="rc-cell rc-great" title="Great moves (White / Black)">
+              <div class="rc-cell rc-great" title="Great moves">
                 <img class="rc-icon" src="assets/icons/classifications/great.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-great">0</strong><i aria-hidden="true">/</i><strong id="rc-great-b">0</strong></span>
+                  <strong id="rc-great" class="rc-val">0</strong>
                   <span class="rc-lbl">Great</span>
                 </div>
               </div>
-              <div class="rc-cell rc-best" title="Best moves (White / Black)">
+              <div class="rc-cell rc-best" title="Best moves">
                 <img class="rc-icon" src="assets/icons/classifications/best.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-best">0</strong><i aria-hidden="true">/</i><strong id="rc-best-b">0</strong></span>
+                  <strong id="rc-best" class="rc-val">0</strong>
                   <span class="rc-lbl">Best</span>
                 </div>
               </div>
-              <div class="rc-cell rc-good" title="Excellent and Good moves (White / Black)">
+              <div class="rc-cell rc-good" title="Excellent and Good moves">
                 <img class="rc-icon" src="assets/icons/classifications/good.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-good">0</strong><i aria-hidden="true">/</i><strong id="rc-good-b">0</strong></span>
+                  <strong id="rc-good" class="rc-val">0</strong>
                   <span class="rc-lbl">Good</span>
                 </div>
               </div>
-              <div class="rc-cell rc-inacc" title="Inaccuracies (White / Black)">
+              <div class="rc-cell rc-inacc" title="Inaccuracies">
                 <img class="rc-icon" src="assets/icons/classifications/inaccuracy.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-inacc">0</strong><i aria-hidden="true">/</i><strong id="rc-inacc-b">0</strong></span>
+                  <strong id="rc-inacc" class="rc-val">0</strong>
                   <span class="rc-lbl">Inacc</span>
                 </div>
               </div>
-              <div class="rc-cell rc-mistake" title="Mistakes (White / Black)">
+              <div class="rc-cell rc-mistake" title="Mistakes">
                 <img class="rc-icon" src="assets/icons/classifications/mistake.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-mistake">0</strong><i aria-hidden="true">/</i><strong id="rc-mistake-b">0</strong></span>
+                  <strong id="rc-mistake" class="rc-val">0</strong>
                   <span class="rc-lbl">Mistake</span>
                 </div>
               </div>
-              <div class="rc-cell rc-miss" title="Missed opportunities (White / Black)">
+              <div class="rc-cell rc-miss" title="Missed opportunities">
                 <img class="rc-icon" src="assets/icons/classifications/miss.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-miss">0</strong><i aria-hidden="true">/</i><strong id="rc-miss-b">0</strong></span>
+                  <strong id="rc-miss" class="rc-val">0</strong>
                   <span class="rc-lbl">Miss</span>
                 </div>
               </div>
-              <div class="rc-cell rc-blunder" title="Blunders (White / Black)">
+              <div class="rc-cell rc-blunder" title="Blunders">
                 <img class="rc-icon" src="assets/icons/classifications/blunder.svg" alt="" width="20" height="20">
                 <div class="rc-meta">
-                  <span class="rc-vals"><strong id="rc-blunder">0</strong><i aria-hidden="true">/</i><strong id="rc-blunder-b">0</strong></span>
+                  <strong id="rc-blunder" class="rc-val">0</strong>
                   <span class="rc-lbl">Blunder</span>
                 </div>
               </div>

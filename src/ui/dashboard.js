@@ -12,6 +12,7 @@ const analyzer = new AnalysisEngine();
 const reviewer = new GameReviewer();
 let reviewData = null;
 let reviewRunning = false;
+let reviewSide = "White";
 const enginePanel = document.querySelector("#analysis-engine");
 const gameReviewEl = document.querySelector("#game-review");
 const reviewProgressEl = document.querySelector("#review-progress");
@@ -766,6 +767,7 @@ function clearGameReview() {
   reviewer.cancel();
   reviewRunning = false;
   reviewData = null;
+  reviewSide = "White";
   if (gameReviewEl) {
     gameReviewEl.hidden = true;
     reviewProgressEl.hidden = true;
@@ -784,27 +786,32 @@ function syncReviewUI() {
   reviewProgressEl.hidden = !reviewRunning;
   reviewSummaryEl.hidden = !reviewData;
   if (reviewData) {
-    const w = reviewData.summary.White;
-    const b = reviewData.summary.Black;
+    const side = reviewData.summary[reviewSide] || reviewData.summary.White;
     const depthBadge = document.querySelector("#review-depth");
     if (depthBadge) depthBadge.textContent = reviewData.depthRange ? "Depth " + reviewData.depthRange : "";
-    document.querySelector("#acc-white").textContent = w.accuracy !== null ? w.accuracy.toFixed(1) + "%" : "—";
-    document.querySelector("#acc-black").textContent = b.accuracy !== null ? b.accuracy.toFixed(1) + "%" : "—";
-    const setCounts = (id, wVal, bVal) => {
-      const wEl = document.querySelector("#" + id);
-      const bEl = document.querySelector("#" + id + "-b");
-      if (wEl) wEl.textContent = wVal;
-      if (bEl) bEl.textContent = bVal;
-      wEl?.closest(".rc-cell")?.classList.toggle("empty", wVal + bVal === 0);
+    const accIcon = document.querySelector("#review-acc-icon");
+    const accLabel = document.querySelector("#review-acc-label");
+    const accUser = document.querySelector("#acc-user");
+    if (accIcon) accIcon.src = reviewSide === "Black" ? "assets/pieces/bK.svg" : "assets/pieces/wK.svg";
+    if (accLabel) accLabel.textContent = "Your Accuracy · " + reviewSide;
+    if (accUser) {
+      accUser.textContent = side.accuracy !== null ? side.accuracy.toFixed(1) + "%" : "—";
+      accUser.classList.toggle("acc-pill-white", reviewSide !== "Black");
+      accUser.classList.toggle("acc-pill-black", reviewSide === "Black");
+    }
+    const setCount = (id, val) => {
+      const el = document.querySelector("#" + id);
+      if (el) el.textContent = val;
+      el?.closest(".rc-cell")?.classList.toggle("empty", val === 0);
     };
-    setCounts("rc-brilliant", w.brilliant || 0, b.brilliant || 0);
-    setCounts("rc-great", w.great || 0, b.great || 0);
-    setCounts("rc-best", w.best || 0, b.best || 0);
-    setCounts("rc-good", (w.excellent || 0) + (w.good || 0), (b.excellent || 0) + (b.good || 0));
-    setCounts("rc-inacc", w.inaccuracy || 0, b.inaccuracy || 0);
-    setCounts("rc-mistake", w.mistake || 0, b.mistake || 0);
-    setCounts("rc-miss", w.miss || 0, b.miss || 0);
-    setCounts("rc-blunder", w.blunder || 0, b.blunder || 0);
+    setCount("rc-brilliant", side.brilliant || 0);
+    setCount("rc-great", side.great || 0);
+    setCount("rc-best", side.best || 0);
+    setCount("rc-good", (side.excellent || 0) + (side.good || 0));
+    setCount("rc-inacc", side.inaccuracy || 0);
+    setCount("rc-mistake", side.mistake || 0);
+    setCount("rc-miss", side.miss || 0);
+    setCount("rc-blunder", side.blunder || 0);
     const info = reviewData.byNode.get(line.node.id);
     if (info) {
       const labels = {
@@ -1755,6 +1762,7 @@ playAgain.onclick = () => {
 document.querySelector("#review-game").onclick = () => gameResult.close();
 document.querySelector("#analyze-game").onclick = () => {
   if (!line) return;
+  reviewSide = human || "White";
   gameResult.close();
   cancelBot();
   stopClocks();

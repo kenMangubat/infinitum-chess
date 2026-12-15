@@ -1220,32 +1220,31 @@ body:has(#preview.analysis[open]) { overflow: hidden }
 }
 .review-title { font-weight: 700; color: #fff; letter-spacing: -.01em }
 .review-depth { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums }
-.review-acc-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px }
 .review-acc {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
+  gap: 8px;
+  padding: 7px 10px;
   border-radius: 9px;
   background: #1f1d1a;
   border: 1px solid rgba(255, 255, 255, 0.055);
-  font-size: 12.5px;
+  font-size: 13px;
   min-width: 0;
 }
 .review-acc img {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
   background: linear-gradient(180deg, #ebe7df 0%, #d5d0c6 100%);
-  border-radius: 5px;
+  border-radius: 6px;
   padding: 1.5px;
   flex-shrink: 0;
 }
-.acc-side { color: #d0cbc2; font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+.acc-side { color: #d6d2ca; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .acc-pill {
   margin-left: auto;
-  padding: 2.5px 8px;
-  border-radius: 5px;
-  font-size: 13px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 13.5px;
   font-weight: 800;
   letter-spacing: -.01em;
   font-variant-numeric: tabular-nums;
@@ -1260,8 +1259,8 @@ body:has(#preview.analysis[open]) { overflow: hidden }
 .rc-cell {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 5.5px 6px;
+  gap: 7px;
+  padding: 6px 7px;
   border-radius: 8px;
   background: #1f1d1a;
   border: 1px solid rgba(255, 255, 255, 0.045);
@@ -1271,8 +1270,8 @@ body:has(#preview.analysis[open]) { overflow: hidden }
 .rc-cell:not(.empty):hover { background: #2a2824 }
 .rc-cell.empty { opacity: .4 }
 .rc-icon {
-  width: 20px;
-  height: 20px;
+  width: 21px;
+  height: 21px;
   display: block;
   flex-shrink: 0;
 }
@@ -1283,16 +1282,12 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   min-width: 0;
   line-height: 1.15;
 }
-.rc-vals {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2px;
-  font-size: 12px;
-  font-weight: 700;
+.rc-val {
+  font-size: 13.5px;
+  font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: #fff;
 }
-.rc-vals i { font-style: normal; color: var(--muted); opacity: .55; font-size: 10px; font-weight: 500 }
 .rc-lbl {
   font-size: 10px;
   color: #a7a29a;
