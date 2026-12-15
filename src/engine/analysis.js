@@ -552,8 +552,8 @@ class GameReviewer {
         const evalBefore = rep.bestScore ? rep.sign * rep.bestScore : 0;
         const evalAfter = rep.playedScore ? rep.sign * rep.playedScore : 0;
         if (rep.depth && !rep.onlyMove) {
-          minD = Math.min(minD, rep.depth);
           maxD = Math.max(maxD, rep.depth);
+          if (Math.abs(rep.bestScore) < 29000) minD = Math.min(minD, rep.depth);
         }
         const info = classifyReviewMove(
           rep.bestScore,
@@ -580,6 +580,7 @@ class GameReviewer {
       for (const side of ["White", "Black"]) {
         summary[side].accuracy = computeReviewAccuracy(entries[side]);
       }
+      if (!Number.isFinite(minD)) minD = maxD;
       const depthRange = maxD ? (minD === maxD ? String(maxD) : minD + "–" + maxD) : "";
       onComplete({ byNode, summary, depthRange, rootId: line.root.id });
     };

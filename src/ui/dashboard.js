@@ -403,69 +403,80 @@ function buildArrowElements(bRect, from, to, colorName, opacity = 0.8) {
   g.setAttribute("opacity", opacity);
 
   const size = a.size;
-  const shaftW = size * 0.17;
-  const headW = size * 0.44;
-  const headL = size * 0.38;
-  const tipInset = size * 0.06;
+  const halfShaft = size * 0.085;
+  const halfHead = size * 0.22;
+  const headL = size * 0.37;
+  const tipInset = size * 0.05;
 
   const fx = from % 10, fy = Math.floor(from / 10);
   const tx = to % 10, ty = Math.floor(to / 10);
   const isKnight = (Math.abs(fx - tx) === 1 && Math.abs(fy - ty) === 2) ||
                    (Math.abs(fx - tx) === 2 && Math.abs(fy - ty) === 1);
 
-  let tipX = b.x, tipY = b.y, ux, uy, baseX, baseY;
+  const shape = document.createElementNS(ns, "polygon");
+  shape.setAttribute("fill", fill);
+  let pts;
+
   if (isKnight) {
     const cornerX = Math.abs(fx - tx) === 2 ? b.x : a.x;
     const cornerY = Math.abs(fx - tx) === 2 ? a.y : b.y;
-    const dx = b.x - cornerX, dy = b.y - cornerY;
-    const len = Math.hypot(dx, dy) || 1;
-    ux = dx / len; uy = dy / len;
-    tipX = b.x - ux * tipInset;
-    tipY = b.y - uy * tipInset;
-    baseX = tipX - ux * headL;
-    baseY = tipY - uy * headL;
+    const d1x = cornerX - a.x, d1y = cornerY - a.y;
+    const len1 = Math.hypot(d1x, d1y) || 1;
+    const u1x = d1x / len1, u1y = d1y / len1;
+    const n1x = -u1y, n1y = u1x;
 
-    const path = document.createElementNS(ns, "path");
-    path.setAttribute("d", `M ${a.x} ${a.y} L ${cornerX} ${cornerY} L ${baseX} ${baseY}`);
-    path.setAttribute("fill", "none");
-    path.setAttribute("stroke", fill);
-    path.setAttribute("stroke-width", shaftW);
-    path.setAttribute("stroke-linecap", "round");
-    path.setAttribute("stroke-linejoin", "round");
-    g.append(path);
+    const d2x = b.x - cornerX, d2y = b.y - cornerY;
+    const len2 = Math.hypot(d2x, d2y) || 1;
+    const u2x = d2x / len2, u2y = d2y / len2;
+    const n2x = -u2y, n2y = u2x;
+
+    const startDist = Math.min(size * 0.2, len1 * 0.22);
+    const sx = a.x + u1x * startDist, sy = a.y + u1y * startDist;
+    const tipX = b.x - u2x * tipInset, tipY = b.y - u2y * tipInset;
+    const baseX = tipX - u2x * headL, baseY = tipY - u2y * headL;
+    const mx = n1x + n2x, my = n1y + n2y;
+
+    pts = [
+      `${sx + n1x * halfShaft},${sy + n1y * halfShaft}`,
+      `${cornerX + mx * halfShaft},${cornerY + my * halfShaft}`,
+      `${baseX + n2x * halfShaft},${baseY + n2y * halfShaft}`,
+      `${baseX + n2x * halfHead},${baseY + n2y * halfHead}`,
+      `${tipX},${tipY}`,
+      `${baseX - n2x * halfHead},${baseY - n2y * halfHead}`,
+      `${baseX - n2x * halfShaft},${baseY - n2y * halfShaft}`,
+      `${cornerX - mx * halfShaft},${cornerY - my * halfShaft}`,
+      `${sx - n1x * halfShaft},${sy - n1y * halfShaft}`
+    ];
   } else {
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy) || 1;
-    ux = dx / len; uy = dy / len;
-    tipX = b.x - ux * tipInset;
-    tipY = b.y - uy * tipInset;
-    baseX = tipX - ux * headL;
-    baseY = tipY - uy * headL;
+    const ux = dx / len, uy = dy / len;
+    const nx = -uy, ny = ux;
 
-    const startX = a.x + ux * (size * 0.12);
-    const startY = a.y + uy * (size * 0.12);
-    const lineEl = document.createElementNS(ns, "line");
-    lineEl.setAttribute("x1", startX);
-    lineEl.setAttribute("y1", startY);
-    lineEl.setAttribute("x2", baseX);
-    lineEl.setAttribute("y2", baseY);
-    lineEl.setAttribute("stroke", fill);
-    lineEl.setAttribute("stroke-width", shaftW);
-    lineEl.setAttribute("stroke-linecap", "round");
-    g.append(lineEl);
+    const startDist = Math.min(size * 0.2, len * 0.22);
+    const sx = a.x + ux * startDist, sy = a.y + uy * startDist;
+    const tipX = b.x - ux * tipInset, tipY = b.y - uy * tipInset;
+    const baseX = tipX - ux * headL, baseY = tipY - uy * headL;
+
+    pts = [
+      `${sx + nx * halfShaft},${sy + ny * halfShaft}`,
+      `${baseX + nx * halfShaft},${baseY + ny * halfShaft}`,
+      `${baseX + nx * halfHead},${baseY + ny * halfHead}`,
+      `${tipX},${tipY}`,
+      `${baseX - nx * halfHead},${baseY - ny * halfHead}`,
+      `${baseX - nx * halfShaft},${baseY - ny * halfShaft}`,
+      `${sx - nx * halfShaft},${sy - ny * halfShaft}`
+    ];
   }
 
-  const px = -uy * (headW / 2);
-  const py = ux * (headW / 2);
-  const head = document.createElementNS(ns, "polygon");
-  head.setAttribute("points", `${tipX},${tipY} ${baseX + px},${baseY + py} ${baseX - px},${baseY - py}`);
-  head.setAttribute("fill", fill);
-  g.append(head);
+  shape.setAttribute("points", pts.join(" "));
+  g.append(shape);
   return g;
 }
 
 // A board update and several engine replies can arrive in one frame.
 let arrowFrame = null;
+let shownBadgeKey = "";
 function renderArrows() {
   if (arrowFrame === null) arrowFrame = requestAnimationFrame(paintArrows);
 }
@@ -475,6 +486,7 @@ function paintArrows() {
   if (!preview.open) return;
   const activeReview = !human && reviewData && line?.node ? reviewData.byNode.get(line.node.id) : null;
   const badgeSq = activeReview && line.current.to != null ? line.current.to : null;
+  if (badgeSq === null) shownBadgeKey = "";
   if (!engineLines.length && !boardArrows.size && !arrowDrag && badgeSq === null) {
     arrowLayer.replaceChildren();
     return;
@@ -502,25 +514,20 @@ function paintArrows() {
     const pos = squareCenter(badgeSq, bRect);
     if (pos) {
       const ns = "http://www.w3.org/2000/svg";
-      const badgeSize = Math.max(18, Math.min(32, pos.size * 0.41));
-      const bx = Math.min(bRect.width - badgeSize - 1, pos.x + pos.size * 0.5 - badgeSize * 0.8);
-      const by = Math.max(1, pos.y - pos.size * 0.5 - badgeSize * 0.2);
-      const g = document.createElementNS(ns, "g");
-      g.setAttribute("class", "board-review-badge");
-      const ring = document.createElementNS(ns, "circle");
-      ring.setAttribute("cx", bx + badgeSize / 2);
-      ring.setAttribute("cy", by + badgeSize / 2);
-      ring.setAttribute("r", badgeSize * 0.51);
-      ring.setAttribute("fill", "#211f1c");
-      ring.setAttribute("fill-opacity", "0.85");
+      const badgeSize = Math.max(18, Math.min(30, pos.size * 0.4));
+      const bx = Math.min(bRect.width - badgeSize - 1, pos.x + pos.size * 0.5 - badgeSize * 0.76);
+      const by = Math.max(1, pos.y - pos.size * 0.5 - badgeSize * 0.24);
+      const badgeKey = line.node.id + ":" + activeReview.tag;
+      const enter = badgeKey !== shownBadgeKey;
+      shownBadgeKey = badgeKey;
       const img = document.createElementNS(ns, "image");
+      img.setAttribute("class", enter ? "board-review-badge board-review-badge-enter" : "board-review-badge");
       img.setAttribute("href", "assets/icons/classifications/" + activeReview.tag + ".svg");
       img.setAttribute("x", bx);
       img.setAttribute("y", by);
       img.setAttribute("width", badgeSize);
       img.setAttribute("height", badgeSize);
-      g.append(ring, img);
-      frag.append(g);
+      frag.append(img);
     }
   }
   arrowLayer.setAttribute("viewBox", `0 0 ${bRect.width} ${bRect.height}`);
@@ -713,10 +720,26 @@ function compute(play) {
 }
 suggest.onclick = () => compute(false);
 
-function showEvaluation(text, balance) {
+function barScoreLabel(text, rawScore) {
+  if (!text) return "";
+  if (rawScore === null) return text === "½–½" ? "½-½" : text.replace("–", "-");
+  const abs = Math.abs(rawScore);
+  if (abs > 29000) return "M" + Math.ceil((30000 - abs) / 2);
+  if (abs >= 1000) return String(Math.round(abs / 100));
+  return (abs / 100).toFixed(1);
+}
+
+function showEvaluation(text, balance, rawScore = null) {
   scoreEl.textContent = text;
-  if (!text) delete scoreEl.dataset.lead;
-  else scoreEl.dataset.lead = balance > 0.03 ? "white" : balance < -0.03 ? "black" : "even";
+  if (!text) {
+    delete scoreEl.dataset.lead;
+    delete evaluation.dataset.score;
+    delete evaluation.dataset.advantage;
+  } else {
+    scoreEl.dataset.lead = balance > 0.03 ? "white" : balance < -0.03 ? "black" : "even";
+    evaluation.dataset.score = barScoreLabel(text, rawScore);
+    evaluation.dataset.advantage = balance < 0 ? "black" : "white";
+  }
   evaluation.style.setProperty("--white", (50 + 50 * balance) + "%");
   const description = text ? "Evaluation from White’s perspective: " + text : "Evaluating position";
   evaluation.setAttribute("aria-label", description);
@@ -925,9 +948,9 @@ function syncAnalysis() {
     }
     const { depth, score } = data;
     depthEl.textContent = "Depth " + depth + " / " + AnalysisEngine.maxDepth;
-    showEvaluation(scoreLabel(score), Math.tanh(score / 500));
+    showEvaluation(scoreLabel(score), Math.tanh(score / 500), score);
     variationEl.textContent = variationEl.title = engineLines.map(pv =>
-      (options.lines > 1 ? scoreLabel(pv.score) + "   " : "") + pv.continuation.join("  ")
+      (options.lines > 1 ? scoreLabel(pv.score) + "  " : "") + pv.continuation.join(" ")
     ).join("\n");
   }, nodes => {
     const now = performance.now();
