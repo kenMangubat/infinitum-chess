@@ -185,7 +185,7 @@ if (($settingsTabs -join ' ') -ne 'board gameplay') {
 foreach ($id in 'settings', 'panel-board', 'panel-gameplay', 'board-themes', 'theme-preview', 'settings-save', 'settings-cancel', 'set-auto-queen', 'set-castle-method', 'set-move-method') {
     if (!$html.Contains('id="' + $id + '"')) { throw "Missing settings element $id" }
 }
-foreach ($id in 'copy-result-pgn', 'result-matchup', 'result-stats', 'game-review', 'request-review', 'review-progress', 'review-summary', 'review-move-note', 'review-note-icon', 'review-note-text') {
+foreach ($id in 'copy-result-pgn', 'result-matchup', 'result-stats', 'game-review', 'review-progress', 'review-summary', 'review-move-note', 'review-note-icon', 'review-note-text') {
     if (!$html.Contains('id="' + $id + '"')) { throw "Missing game review / result element $id" }
 }
 foreach ($icon in 'brilliant', 'great', 'best', 'excellent', 'good', 'inaccuracy', 'mistake', 'miss', 'blunder', 'forced') {

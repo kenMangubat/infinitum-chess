@@ -278,9 +278,8 @@
           <div class="field-row">
             <label for="set-castle-method">Castling method</label>
             <select id="set-castle-method" aria-describedby="castle-method-hint" data-pref="castleMethod">
-              <option value="normal">Normal</option>
-              <option value="king">King to destination only</option>
-              <option value="rook">King onto Rook only</option>
+              <option value="rook">King onto Rook</option>
+              <option value="king">King to destination</option>
             </select>
             <p id="castle-method-hint"></p>
           </div>
@@ -411,9 +410,6 @@
         </div>
         <div id="engine-line" aria-label="Best continuation" tabindex="0"></div>
         <div id="game-review" class="game-review" hidden>
-          <button type="button" id="request-review" class="review-trigger">
-            <svg aria-hidden="true"><use href="#star"/></svg><span>Request Computer Analysis</span>
-          </button>
           <div id="review-progress" class="review-progress" hidden>
             <div class="review-progress-head">
               <span id="review-progress-text" aria-live="polite">Analyzing game…</span>

@@ -1161,20 +1161,6 @@ body:has(#preview.analysis[open]) { overflow: hidden }
 #engine-line:empty { display: none }
 .game-review { margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--line) }
 .game-review[hidden] { display: none }
-.review-trigger {
-  width: 100%;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: linear-gradient(180deg, #8dc555 0%, #78ae43 100%);
-  color: #fff;
-  font-size: 13.5px;
-  font-weight: 700;
-  gap: 8px;
-  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), inset 0 -2px 0 var(--accent-edge);
-}
-.review-trigger svg { width: 18px; height: 18px }
-.review-trigger:hover { background: linear-gradient(180deg, #97cf5f 0%, #82b84c 100%); color: #fff }
 .review-progress[hidden], .review-summary[hidden], .review-move-note[hidden] { display: none }
 .review-progress-head {
   display: flex;

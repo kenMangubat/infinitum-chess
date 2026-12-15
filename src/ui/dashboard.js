@@ -14,7 +14,6 @@ let reviewData = null;
 let reviewRunning = false;
 const enginePanel = document.querySelector("#analysis-engine");
 const gameReviewEl = document.querySelector("#game-review");
-const requestReviewBtn = document.querySelector("#request-review");
 const reviewProgressEl = document.querySelector("#review-progress");
 const reviewProgressText = document.querySelector("#review-progress-text");
 const reviewBarFill = document.querySelector("#review-bar-fill");
@@ -83,13 +82,12 @@ const defaultPrefs = {
   showLegal: true,
   premoves: true,
   whiteAlwaysBottom: false,
-  castleMethod: "normal"
+  castleMethod: "rook"
 };
 const animMultipliers = { slow: 1.45, medium: 1, fast: 0.6, natural: 1 };
 const castleHints = {
-  normal: "Castle by moving the King to its destination square or onto your Rook.",
-  king: "Castle only by selecting or dragging the King to its destination square.",
-  rook: "Castle only by moving the King directly onto your friendly Rook."
+  rook: "Castle by moving the King onto your friendly Rook (h1/c1). Moving to g1 plays a normal King move.",
+  king: "Castle by moving the King to its destination square (g1/d1)."
 };
 
 function loadPrefs() {
@@ -104,7 +102,7 @@ function loadPrefs() {
     if (!boardThemes.some(t => t.id === merged.theme)) merged.theme = defaultPrefs.theme;
     if (!["both", "click", "drag"].includes(merged.moveMethod)) merged.moveMethod = "both";
     if (!Object.hasOwn(animMultipliers, merged.animSpeed)) merged.animSpeed = "medium";
-    if (!Object.hasOwn(castleHints, merged.castleMethod)) merged.castleMethod = "normal";
+    if (!Object.hasOwn(castleHints, merged.castleMethod)) merged.castleMethod = "rook";
     return merged;
   } catch {
     return { ...defaultPrefs };
@@ -744,7 +742,6 @@ function clearGameReview() {
   reviewData = null;
   if (gameReviewEl) {
     gameReviewEl.hidden = true;
-    requestReviewBtn.hidden = false;
     reviewProgressEl.hidden = true;
     reviewSummaryEl.hidden = true;
     reviewMoveNote.hidden = true;
@@ -755,10 +752,9 @@ function clearGameReview() {
 
 function syncReviewUI() {
   if (!gameReviewEl) return;
-  const hasMoves = !human && preview.open && !!line?.root?.children?.length;
-  gameReviewEl.hidden = !hasMoves;
-  if (!hasMoves) return;
-  requestReviewBtn.hidden = reviewRunning || !!reviewData;
+  const visible = !human && preview.open && (reviewRunning || !!reviewData);
+  gameReviewEl.hidden = !visible;
+  if (!visible) return;
   reviewProgressEl.hidden = !reviewRunning;
   reviewSummaryEl.hidden = !reviewData;
   if (reviewData) {
@@ -840,7 +836,6 @@ function startGameReview() {
   });
 }
 
-requestReviewBtn.onclick = startGameReview;
 document.querySelector("#cancel-review").onclick = () => {
   reviewer.cancel();
   reviewRunning = false;
