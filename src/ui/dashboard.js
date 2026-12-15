@@ -826,16 +826,14 @@ function syncReviewUI() {
         miss: "Miss",
         blunder: "Blunder"
       };
-      const beforeText = scoreLabel(info.evalBefore || 0);
-      const afterText = scoreLabel(info.evalAfter || 0);
-      const evalDetail = info.onlyMove ? "Only legal move"
-        : info.bestNotation ? "Best was " + info.bestNotation + " (" + beforeText + " → " + afterText + ")"
-        : afterText;
+      const detail = info.onlyMove ? "Only legal move"
+        : info.bestNotation ? "Best was " + info.bestNotation
+        : "";
       reviewMoveNote.dataset.tag = info.tag;
       const noteIcon = document.querySelector("#review-note-icon");
       const noteText = document.querySelector("#review-note-text");
       if (noteIcon) noteIcon.src = "assets/icons/classifications/" + info.tag + ".svg";
-      if (noteText) noteText.textContent = labels[info.tag] + " · " + evalDetail;
+      if (noteText) noteText.textContent = detail ? labels[info.tag] + " · " + detail : labels[info.tag];
       reviewMoveNote.hidden = false;
     } else {
       delete reviewMoveNote.dataset.tag;
