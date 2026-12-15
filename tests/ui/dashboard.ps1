@@ -185,4 +185,7 @@ if (($settingsTabs -join ' ') -ne 'board gameplay') {
 foreach ($id in 'settings', 'panel-board', 'panel-gameplay', 'board-themes', 'theme-preview', 'settings-save', 'settings-cancel', 'set-auto-queen', 'set-castle-method', 'set-move-method') {
     if (!$html.Contains('id="' + $id + '"')) { throw "Missing settings element $id" }
 }
-Write-Output "Board sound asset, premove, settings, and wiring checks passed"
+foreach ($id in 'copy-result-pgn', 'result-matchup', 'result-stats', 'game-review', 'request-review', 'review-progress', 'review-summary', 'review-move-note') {
+    if (!$html.Contains('id="' + $id + '"')) { throw "Missing game review / result element $id" }
+}
+Write-Output "Board sound asset, premove, settings, review, and wiring checks passed"

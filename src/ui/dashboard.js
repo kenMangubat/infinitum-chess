@@ -9,7 +9,17 @@ let activeMatch = null;
 const levelNames = { 1: "Casual", 2: "Club", 3: "Focused" };
 const engine = new TestingEngine();
 const analyzer = new AnalysisEngine();
+const reviewer = new GameReviewer();
+let reviewData = null;
+let reviewRunning = false;
 const enginePanel = document.querySelector("#analysis-engine");
+const gameReviewEl = document.querySelector("#game-review");
+const requestReviewBtn = document.querySelector("#request-review");
+const reviewProgressEl = document.querySelector("#review-progress");
+const reviewProgressText = document.querySelector("#review-progress-text");
+const reviewBarFill = document.querySelector("#review-bar-fill");
+const reviewSummaryEl = document.querySelector("#review-summary");
+const reviewMoveNote = document.querySelector("#review-move-note");
 const engineToggle = document.querySelector("#engine-toggle");
 const scoreEl = document.querySelector("#engine-score");
 const depthEl = document.querySelector("#engine-depth");
@@ -44,7 +54,7 @@ const boardThemes = [
   { id: "rosewood",  name: "Rosewood", light: "#f2dfd7", dark: "#9e5a56", zLight: "#e0b35c", zDark: "#781f24" }
 ];
 const backgrounds = {
-  standard: { name: "Standard", color: "#101011" },
+  standard: { name: "Standard", color: "#262421" },
   midnight: { name: "Midnight", color: "#0e1c32" },
   forest: { name: "Forest", color: "#122d26" },
   cocoa: { name: "Mocha", color: "#35251f" },
@@ -230,12 +240,12 @@ function clearPremoves(flashSquares = []) {
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const botPaceRanges = { 1: [550, 900], 2: [750, 1200], 3: [950, 1450] };
 const markColors = {
-  orange: { sq: "rgba(235, 97, 80, 0.62)", arrow: "#ffaa00" },
-  engine: { arrow: "#53dfb2" },
-  alternative: { arrow: "#26364d" },
-  green:  { sq: "rgba(114, 198, 92, 0.58)", arrow: "#4eb857" },
-  blue:   { sq: "rgba(82, 176, 220, 0.58)", arrow: "#3b9dd9" },
-  red:    { sq: "rgba(255, 170, 0, 0.58)", arrow: "#e5534b" }
+  orange: { sq: "rgba(235, 97, 80, 0.62)", arrow: "#f0a52b" },
+  engine: { arrow: "#81b64c" },
+  alternative: { arrow: "#7a756d" },
+  green:  { sq: "rgba(129, 182, 76, 0.58)", arrow: "#81b64c" },
+  blue:   { sq: "rgba(82, 176, 220, 0.58)", arrow: "#4aa3df" },
+  red:    { sq: "rgba(224, 92, 82, 0.58)", arrow: "#d9534f" }
 };
 
 function annotationColor(event) {
@@ -699,6 +709,100 @@ function stopAnalysis(restarting = false) {
   preview.classList.remove("evaluating");
 }
 
+function clearGameReview() {
+  reviewer.cancel();
+  reviewRunning = false;
+  reviewData = null;
+  if (gameReviewEl) {
+    gameReviewEl.hidden = true;
+    requestReviewBtn.hidden = false;
+    reviewProgressEl.hidden = true;
+    reviewSummaryEl.hidden = true;
+    reviewMoveNote.hidden = true;
+    reviewBarFill.style.width = "0%";
+  }
+}
+
+function syncReviewUI() {
+  if (!gameReviewEl) return;
+  const hasMoves = !human && preview.open && !!line?.root?.children?.length;
+  gameReviewEl.hidden = !hasMoves;
+  if (!hasMoves) return;
+  requestReviewBtn.hidden = reviewRunning || !!reviewData;
+  reviewProgressEl.hidden = !reviewRunning;
+  reviewSummaryEl.hidden = !reviewData;
+  if (reviewData) {
+    const w = reviewData.summary.White;
+    const b = reviewData.summary.Black;
+    const depthBadge = document.querySelector("#review-depth");
+    if (depthBadge) depthBadge.textContent = reviewData.depthRange ? "Depth " + reviewData.depthRange : "";
+    document.querySelector("#acc-white").textContent = w.accuracy !== null ? w.accuracy.toFixed(1) + "%" : "—";
+    document.querySelector("#acc-black").textContent = b.accuracy !== null ? b.accuracy.toFixed(1) + "%" : "—";
+    document.querySelector("#rc-best").textContent = w.best;
+    document.querySelector("#rc-best-b").textContent = b.best;
+    document.querySelector("#rc-inacc").textContent = w.inaccuracy;
+    document.querySelector("#rc-inacc-b").textContent = b.inaccuracy;
+    document.querySelector("#rc-mistake").textContent = w.mistake;
+    document.querySelector("#rc-mistake-b").textContent = b.mistake;
+    document.querySelector("#rc-blunder").textContent = w.blunder;
+    document.querySelector("#rc-blunder-b").textContent = b.blunder;
+    const info = reviewData.byNode.get(line.node.id);
+    if (info) {
+      const labels = {
+        best: "Best move",
+        excellent: "Excellent",
+        good: "Good move",
+        forced: "Forced move",
+        inaccuracy: "Inaccuracy",
+        mistake: "Mistake",
+        blunder: "Blunder"
+      };
+      const beforeText = scoreLabel(info.evalBefore || 0);
+      const afterText = scoreLabel(info.evalAfter || 0);
+      const evalDetail = info.onlyMove ? "Only legal move"
+        : info.bestNotation ? "Best was " + info.bestNotation + " (" + beforeText + " → " + afterText + ")"
+        : afterText;
+      reviewMoveNote.dataset.tag = info.tag;
+      reviewMoveNote.textContent = labels[info.tag] + " · " + evalDetail;
+      reviewMoveNote.hidden = false;
+    } else {
+      delete reviewMoveNote.dataset.tag;
+      reviewMoveNote.hidden = true;
+    }
+  }
+}
+
+function startGameReview() {
+  if (human || !preview.open || !line?.root?.children?.length) return;
+  reviewer.cancel();
+  reviewData = null;
+  reviewRunning = true;
+  reviewProgressText.textContent = "Analyzing game…";
+  reviewBarFill.style.width = "4%";
+  syncReviewUI();
+  const targetLine = line;
+  reviewer.run(targetLine, (done, total) => {
+    if (line !== targetLine || !reviewRunning) return;
+    reviewProgressText.textContent = "Analyzing move " + done + " of " + total + "…";
+    reviewBarFill.style.width = Math.round((done / total) * 100) + "%";
+  }, result => {
+    if (line !== targetLine) return;
+    reviewRunning = false;
+    reviewData = result;
+    if (result) renderMoves();
+    syncReviewUI();
+    const active = moves.querySelector('[data-node="' + line.node.id + '"]');
+    if (active) active.setAttribute("aria-current", "step");
+  });
+}
+
+requestReviewBtn.onclick = startGameReview;
+document.querySelector("#cancel-review").onclick = () => {
+  reviewer.cancel();
+  reviewRunning = false;
+  syncReviewUI();
+};
+
 const engineSettings = document.querySelector("#engine-settings");
 const engineOptions = document.querySelector("#engine-options");
 const searchTime = document.querySelector("#search-time");
@@ -830,6 +934,7 @@ function refreshLine(slide = null) {
   showPosition(flipped);
   if (slide) animateSlide(slide);
   syncAnalysis();
+  syncReviewUI();
   updateSession();
   updateClockDisplay();
   if (line.current.result) stopClocks();
@@ -859,6 +964,8 @@ function refreshLine(slide = null) {
 function moveButton(node, showNum = false) {
   const button = document.createElement("button");
   button.dataset.node = node.id;
+  const review = reviewData?.byNode.get(node.id);
+  if (review && !["good", "forced"].includes(review.tag)) button.dataset.review = review.tag;
   const turnNum = node.moveNumber;
   const white = node.parent.pos.side === "White";
   const prefix = showNum ? turnNum + (white ? "." : "...") + " " : "";
@@ -1338,9 +1445,11 @@ moveMenu.onclick = async event => {
     renderMoves();
     refreshLine();
   } else if (action === "main" && line.makeMainLine(id)) {
+    clearGameReview();
     renderMoves();
     refreshLine();
   } else if (action === "delete" && line.deleteFrom(id)) {
+    clearGameReview();
     renderMoves();
     refreshLine();
   } else if (action === "copy") {
@@ -1429,12 +1538,57 @@ function clearResultTimer() {
   }
 }
 
+function formatResultReason(reason) {
+  const clean = String(reason || "").trim();
+  const normalized = {
+    "you resigned": "By Resignation",
+    "resignation": "By Resignation",
+    "draw agreed": "By Agreement",
+    "time out": "By Timeout",
+    "timeout": "By Timeout",
+    "checkmate": "By Checkmate",
+    "stalemate": "By Stalemate",
+    "threefold repetition": "By Repetition",
+    "insufficient material": "By Insufficient Material",
+    "fifty-move rule": "By 50-Move Rule"
+  }[clean.toLowerCase()];
+  if (normalized) return normalized;
+  return /^by\b/i.test(clean) ? clean : "By " + clean;
+}
+
 function showGameResult(reason, delayMs = 0) {
   clearResultTimer();
-  const title = line.current.result.split(" · ")[0];
-  const summary = reason + " · " + levelNames[activeMatch.level] + " bot";
+  const raw = line.current.result || "";
+  const winner = raw.startsWith("White wins") ? "White" : raw.startsWith("Black wins") ? "Black" : null;
+  const botName = (levelNames[activeMatch.level] || "Club") + " Bot";
+  const title = !winner ? "Draw" : winner === human ? "You Won!" : botName + " Won";
+  const summary = formatResultReason(reason);
+  const summaryEl = document.querySelector("#result-summary");
   document.querySelector("#result-title").textContent = title;
-  document.querySelector("#result-summary").textContent = summary;
+  summaryEl.textContent = summary;
+  summaryEl.dataset.reason = summary;
+
+  const badge = document.querySelector("#result-badge");
+  badge.classList.toggle("loss", !!winner && winner !== human);
+  badge.classList.toggle("draw", !winner);
+  badge.innerHTML = '<svg aria-hidden="true"><use href="' + (!winner ? "#draw-icon" : winner === human ? "#crown" : "#flag") + '"/></svg>';
+
+  document.querySelector("#result-score").textContent = winner === "White" ? "1 – 0" : winner === "Black" ? "0 – 1" : "½ – ½";
+  for (const sideEl of document.querySelectorAll("[data-result-side]")) {
+    const s = sideEl.dataset.resultSide;
+    sideEl.classList.toggle("winner", winner === s);
+    sideEl.querySelector(".result-player").textContent = s === human ? "You" : botName;
+  }
+
+  let plies = 0, captures = 0;
+  for (let n = line.root.children[0]; n; n = n.children[0]) {
+    plies++;
+    if (n.pos.notation?.includes("x")) captures++;
+  }
+  document.querySelector("#stat-moves").textContent = String(Math.ceil(plies / 2));
+  document.querySelector("#stat-time").textContent = activeMatch.time?.label || "—";
+  document.querySelector("#stat-captures").textContent = String(captures);
+
   playAgain.hidden = false;
   const open = () => {
     resultTimer = null;
@@ -1442,11 +1596,29 @@ function showGameResult(reason, delayMs = 0) {
     if (settingsDialog.open) settingsDialog.close();
     playAgain.focus({ preventScroll: true });
     gameResult.showModal();
-    showResultEffect(gameResult, prefs, title === human + " wins");
+    showResultEffect(gameResult, prefs, winner === human);
   };
   if (delayMs > 0) resultTimer = setTimeout(open, delayMs);
   else open();
 }
+
+let pgnCopyTimer = null;
+document.querySelector("#copy-result-pgn").onclick = async () => {
+  if (!line) return;
+  let leaf = line.root;
+  while (leaf.children[0]) leaf = leaf.children[0];
+  const pgn = line.variationPgn(leaf.id);
+  if (!pgn) return;
+  try {
+    await navigator.clipboard.writeText(pgn);
+    const summaryEl = document.querySelector("#result-summary");
+    summaryEl.textContent = "PGN copied to clipboard";
+    clearTimeout(pgnCopyTimer);
+    pgnCopyTimer = setTimeout(() => {
+      if (summaryEl.dataset.reason) summaryEl.textContent = summaryEl.dataset.reason;
+    }, 2000);
+  } catch {}
+};
 
 function askGameAction(action) {
   if (!liveGame() || gameConfirm.open) return;
@@ -1516,6 +1688,7 @@ document.querySelector("#analyze-game").onclick = () => {
   document.title = "Analysis";
   renderMoves();
   refreshLine();
+  if (line.root.children.length) startGameReview();
 };
 document.querySelector("#choose-bot").onclick = () => {
   gameResult.close();
@@ -1570,6 +1743,7 @@ for (const button of document.querySelectorAll("[data-formation]")) {
       formations[mode] = { first: firstMove.value, wizards: includeWizards.checked };
       formation.close();
       if (mode === "analysis") {
+        clearGameReview();
         line = new AnalysisLine(newPosition(mode));
         moves.replaceChildren();
         refreshLine();
@@ -1581,6 +1755,7 @@ for (const button of document.querySelectorAll("[data-formation]")) {
 
 function openBoard(player = null) {
   clearResultTimer();
+  clearGameReview();
   clearPremoves();
   human = player;
   line = new AnalysisLine(human ? activeMatch.position : newPosition("analysis"));
@@ -1907,6 +2082,7 @@ preview.onclose = () => {
   gameAudio.pause();
   drag = null;
   clearResultTimer();
+  clearGameReview();
   clearPremoves();
   expandEngineSettings(false);
   stopAnalysis();

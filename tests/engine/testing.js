@@ -19,9 +19,9 @@ class TestWorker {
 }
 
 const source = fs.readFileSync(path.join(__dirname, "../../dist/infinitum.js"), "utf8") + "\n" + files.map(file => fs.readFileSync(path.join(__dirname, "../../src", file), "utf8")).join("\n");
-const { AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, searchRoot, initialPosition, legalMoves, AnalysisEngine, core } =
-  vm.runInNewContext(source + "\n({ AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, searchRoot, initialPosition, legalMoves, AnalysisEngine, core })",
-    { Worker: TestWorker, Blob, URL, atob, setTimeout, clearTimeout });
+const { AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, searchRoot, initialPosition, legalMoves, AnalysisEngine, GameReviewer, classifyReviewMove, computeReviewAccuracy, core } =
+  vm.runInNewContext(source + "\n({ AnalysisLine, TestingEngine, botProfiles, lossRange, searchBot, prepareSearch, searchPosition, searchRoot, initialPosition, legalMoves, AnalysisEngine, GameReviewer, classifyReviewMove, computeReviewAccuracy, core })",
+    { Worker: TestWorker, Blob, URL, atob, setTimeout, clearTimeout, performance });
 
 const engine = new TestingEngine();
 const line = new AnalysisLine();
@@ -555,5 +555,66 @@ function selfPlay() {
   });
 }
 
+async function testGameReview() {
+  // Verify same-root, same-depth GameReviewer accuracy:
+  // 1) Hanging a Queen is flagged as a blunder with a better move suggested.
+  // 2) Resigning after the opponent's recapture does NOT distort that move's score with ±30000.
+  // 3) Forced single-legal-move replies do not inflate Best counts.
+  const reviewGame = puzzle({ 95: "K", 5: "k", 62: "Q", 42: "p", 22: "r" }, "White");
+  assert.ok(reviewGame.record(62, 42)); // 1. Qxc6?? (hangs Queen to ...Rxc6)
+  const blunderNodeId = reviewGame.node.id;
+  assert.ok(reviewGame.record(22, 42)); // 1... Rxc6 (best recapture)
+  const recaptureNodeId = reviewGame.node.id;
+  assert.ok(reviewGame.resign("White", { allowResignation: true }));
+  assert.match(reviewGame.current.result, /Resignation/);
+
+  const reviewer = new GameReviewer();
+  const progressEvents = [];
+  let reviewResult = null;
+  reviewer.run(reviewGame, (done, total) => progressEvents.push([done, total]), res => { reviewResult = res; }, { minDepth: 4, maxDepth: 4, budgetMs: 500 });
+  const worker = workers.at(-1);
+  const messages = await runWorker(worker);
+  for (const msg of messages) worker.send(msg);
+
+  assert.ok(reviewResult, "GameReviewer did not complete");
+  assert.deepEqual(progressEvents, [[1, 2], [2, 2]]);
+  const blunderInfo = reviewResult.byNode.get(blunderNodeId);
+  const recaptureInfo = reviewResult.byNode.get(recaptureNodeId);
+  assert.equal(blunderInfo.tag, "blunder", "Hanging a Queen must be classified as blunder");
+  assert.ok(blunderInfo.cpLoss >= 260 && blunderInfo.bestNotation.length > 0);
+  assert.equal(recaptureInfo.tag, "best", "Resignation must not distort the prior recapture");
+  assert.equal(recaptureInfo.cpLoss, 0);
+  assert.ok(reviewResult.summary.White.accuracy < 45, "Blundering a Queen must sharply drop accuracy");
+  assert.equal(reviewResult.summary.Black.accuracy, 100);
+  assert.equal(reviewResult.summary.White.blunder, 1);
+  assert.equal(reviewResult.summary.Black.best, 1);
+
+  // Forced single-legal-move check evasion must be tagged "forced" and not inflate Best counts.
+  // Black King on c10 (2) is checked by Re10 (4); Rb8 (21) covers b9 and Rd8 (23) covers d9, leaving only c9 (12).
+  const forcedGame = puzzle({ 95: "K", 2: "k", 4: "R", 21: "R", 23: "R" }, "Black");
+  assert.equal(forcedGame.legal.length, 1);
+  const only = forcedGame.legal[0];
+  assert.ok(forcedGame.record(only.from, only.to));
+  const forcedId = forcedGame.node.id;
+  let forcedResult = null;
+  reviewer.run(forcedGame, () => {}, res => { forcedResult = res; }, { minDepth: 4, maxDepth: 4, budgetMs: 500 });
+  const forcedWorker = workers.at(-1);
+  for (const msg of await runWorker(forcedWorker)) forcedWorker.send(msg);
+  assert.equal(forcedResult.byNode.get(forcedId).tag, "forced");
+  assert.equal(forcedResult.summary.Black.best, 0);
+  assert.equal(forcedResult.summary.Black.forced, 1);
+
+  // Blended accuracy penalizes blunders honestly instead of hiding them in a flat average.
+  const nineBest = Array.from({ length: 9 }, () => ({ accuracy: 100, winLoss: 0, bestMoverScore: 20, onlyMove: false }));
+  const oneBlunder = { accuracy: 20, winLoss: 35, bestMoverScore: 20, onlyMove: false };
+  const acc = computeReviewAccuracy([...nineBest, oneBlunder]);
+  assert.ok(acc < 80, "Blended accuracy must reflect a major blunder instead of averaging 92%");
+
+  // Mate throwaway and mate allowance are always blunders.
+  assert.equal(classifyReviewMove(29997, 80, 2, 1, "Wf9#", {}).tag, "blunder");
+  assert.equal(classifyReviewMove(20, -29998, 2, 1, "Kf2", {}).tag, "blunder");
+  console.log("GameReviewer same-depth accuracy, resignation immunity, forced moves, and mate classification passed");
+}
+
 if (process.argv.includes("--self-play")) selfPlay();
-testBot().then(testAnalysis).then(testScheduling).catch(error => { console.error(error); process.exitCode = 1; });
+testBot().then(testAnalysis).then(testScheduling).then(testGameReview).catch(error => { console.error(error); process.exitCode = 1; });

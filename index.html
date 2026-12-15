@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#262421">
   <title>Infinitum</title>
   <link rel="icon" type="image/png" sizes="100x100" href="assets/icons/wizard.png">
   <link rel="stylesheet" href="src/ui/styles/dashboard.css">
@@ -23,25 +24,59 @@
   </dialog>
   <script src="src/ui/intro.js"></script>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="computer" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4m-5 0h10M10 7l5 3-5 3Z"/></symbol>
-    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 4v16h17M9 15v-4m5 4V5m5 10V8"/></symbol>
-    <symbol id="flip" viewBox="0 0 24 24"><path d="M3 8h17l-4-4m5 12H4l4 4"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
-    <symbol id="gear" viewBox="0 0 24 24">
-      <path d="M10 2h4l.6 2.6 2 .9 2.4-1.2 2.8 3.6-1.9 2.1v4l1.9 2.1-2.8 3.6-2.4-1.2-2 .9L14 22h-4l-.6-2.6-2-.9L5 19.7l-2.8-3.6L4.1 14v-4L2.2 7.9 5 4.3l2.4 1.2 2-.9Z"/>
-      <circle cx="12" cy="12" r="3.4"/>
+    <symbol id="computer" viewBox="0 0 24 24">
+      <path d="M12 3v3"/><circle cx="12" cy="2.5" r="1" fill="currentColor" stroke="none"/>
+      <rect x="4" y="6" width="16" height="12" rx="3.5"/>
+      <circle cx="9.2" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+      <circle cx="14.8" cy="12" r="1.4" fill="currentColor" stroke="none"/>
+      <path d="M9 21h6"/>
     </symbol>
-    <symbol id="back" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
-    <symbol id="promote" viewBox="0 0 24 24"><path d="m12 7 7 9H5Z" fill="currentColor" stroke="none"/></symbol>
-    <symbol id="check" viewBox="0 0 24 24"><path d="m5 13 4 4L19 7" stroke-width="2.4"/></symbol>
-    <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
-    <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v6m4-6v6"/></symbol>
-    <symbol id="flag" viewBox="0 0 24 24"><path d="M5 21V4c5-5 9 5 15 0v10c-6 5-10-5-15 0"/></symbol>
-    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 4v6h6M3.4 10a9 9 0 1 1 1.8 8"/></symbol>
-    <symbol id="first" viewBox="0 0 24 24"><path d="M5 5v14M19 5l-8 7 8 7"/></symbol>
-    <symbol id="board-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
-    <symbol id="gameplay-icon" viewBox="0 0 24 24"><path d="M8 20h8M9 17h6l-1-6 3-3-2-3-3 2-3-2-2 3 3 3-1 6Z"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24">
+      <circle cx="10.5" cy="10.5" r="6.5"/>
+      <path d="m15.4 15.4 4.6 4.6M8 12.5v-2m2.5 2V8.5M13 12.5v-3"/>
+    </symbol>
+    <symbol id="flip" viewBox="0 0 24 24">
+      <path d="M7 4v14m0 0-3.5-3.5M7 18l3.5-3.5M17 20V6m0 0-3.5 3.5M17 6l3.5 3.5"/>
+    </symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="gear" viewBox="0 0 24 24">
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2Z"/>
+      <circle cx="12" cy="12" r="3"/>
+    </symbol>
+    <symbol id="back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="promote" viewBox="0 0 24 24"><path d="M12 6 5.5 16h13Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" stroke-width="2.4"/></symbol>
+    <symbol id="copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+    <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6"/></symbol>
+    <symbol id="flag" viewBox="0 0 24 24">
+      <path d="M5 21V4"/>
+      <path d="M5 4.5c3.5-1.5 6.5 2 10.5.5 1.2-.5 2.4-.7 3.5-.4v8.8c-1.1-.3-2.3 0-3.5.4-4 1.5-7-2-10.5-.5" fill="currentColor" fill-opacity=".22"/>
+    </symbol>
+    <symbol id="restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="first" viewBox="0 0 24 24"><path d="M6 6v12M18 6l-7 6 7 6"/></symbol>
+    <symbol id="board-icon" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="18" height="18" rx="3"/>
+      <rect x="4" y="4" width="8" height="8" rx="1.5" fill="currentColor" stroke="none" opacity=".88"/>
+      <rect x="12" y="12" width="8" height="8" rx="1.5" fill="currentColor" stroke="none" opacity=".88"/>
+    </symbol>
+    <symbol id="gameplay-icon" viewBox="0 0 24 24">
+      <path d="M7 20h10M8 17h8l-1-4.2c1.4-1.3 2.5-3.1 2.2-5.4-.3-2.1-1.9-3.9-4.5-4.4L11 2l-1 2.2C7.8 5 6.5 6.9 6.5 9c0 1 .4 1.8 1.2 2.2l2.3-.8c.6-.2 1.2.1 1.4.7.2.6-.1 1.2-.7 1.5L8 17Z"/>
+    </symbol>
+    <symbol id="crown" viewBox="0 0 24 24">
+      <path d="M3.5 18.5h17a1 1 0 0 0 1-1.1l-1.3-9.2a.8.8 0 0 0-1.3-.5l-3.7 3.4-2.5-5.3a.8.8 0 0 0-1.4 0l-2.5 5.3-3.7-3.4a.8.8 0 0 0-1.3.5l-1.3 9.2a1 1 0 0 0 1 1.1Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="star" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.5" fill="currentColor" fill-opacity=".18"/>
+      <path d="m12 6.2 1.75 3.65 4 .58-2.9 2.82.68 3.98L12 15.35l-3.53 1.88.68-3.98-2.9-2.82 4-.58Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="draw-icon" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/>
+    </symbol>
+    <symbol id="lightbulb" viewBox="0 0 24 24">
+      <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3Z"/>
+    </symbol>
   </svg>
   <main aria-label="Dashboard">
     <img class="hero" src="assets/hero-scene.png" width="1774" height="887" alt="">
@@ -61,7 +96,6 @@
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row">
       <h2 id="setup-title"><svg aria-hidden="true"><use href="#computer"/></svg>Play vs Computer</h2>
-      <button data-formation="play" aria-label="Starting position" title="Starting position"><svg aria-hidden="true"><use href="#gear"/></svg></button>
     </div>
     <div class="setup-group">
       <span class="setup-label">Play as</span>
@@ -310,20 +344,37 @@
     </div>
   </dialog>
   <dialog id="game-result" aria-labelledby="result-title" aria-describedby="result-summary">
-    <div class="row">
-      <div class="result-heading">
-        <svg aria-hidden="true"><use href="#flag"/></svg>
-        <div>
-          <h2 id="result-title"></h2>
-          <p id="result-summary"></p>
-        </div>
+    <div class="row result-top">
+      <button type="button" id="copy-result-pgn" aria-label="Copy game PGN" title="Copy game PGN"><svg aria-hidden="true"><use href="#copy"/></svg></button>
+      <div class="result-badge" id="result-badge"><svg aria-hidden="true"><use href="#flag"/></svg></div>
+    </div>
+    <div class="result-center">
+      <h2 id="result-title"></h2>
+      <p id="result-summary"></p>
+    </div>
+    <div class="result-matchup" id="result-matchup">
+      <div class="result-side" data-result-side="White">
+        <img src="assets/pieces/wK.svg" alt="" width="24" height="24">
+        <span class="result-player">White</span>
+      </div>
+      <strong id="result-score" class="result-score">1 – 0</strong>
+      <div class="result-side" data-result-side="Black">
+        <img src="assets/pieces/bK.svg" alt="" width="24" height="24">
+        <span class="result-player">Black</span>
       </div>
     </div>
+    <div class="result-stats" id="result-stats">
+      <div class="stat-card"><strong id="stat-moves">0</strong><span>Moves</span></div>
+      <div class="stat-card"><strong id="stat-time">3 | 2</strong><span>Time</span></div>
+      <div class="stat-card"><strong id="stat-captures">0</strong><span>Captures</span></div>
+    </div>
     <div class="result-options">
-      <button class="primary" id="rematch"><svg aria-hidden="true"><use href="#restart"/></svg>Rematch</button>
-      <button class="secondary" id="analyze-game"><svg aria-hidden="true"><use href="#chart"/></svg>Analyze</button>
-      <button class="secondary" id="choose-bot"><svg aria-hidden="true"><use href="#computer"/></svg>Choose another bot</button>
-      <button id="review-game">Review game</button>
+      <button class="primary" id="analyze-game"><svg aria-hidden="true"><use href="#star"/></svg>Game Review</button>
+      <div class="result-pair">
+        <button class="secondary" id="choose-bot"><svg aria-hidden="true"><use href="#computer"/></svg>New Bot</button>
+        <button class="secondary" id="rematch"><svg aria-hidden="true"><use href="#restart"/></svg>Rematch</button>
+      </div>
+      <button id="review-game">Review board</button>
     </div>
   </dialog>
   <dialog id="preview" class="analysis" aria-labelledby="preview-title">
@@ -358,12 +409,65 @@
           <output for="threads"></output>
         </div>
         <div id="engine-line" aria-label="Best continuation" tabindex="0"></div>
+        <div id="game-review" class="game-review" hidden>
+          <button type="button" id="request-review" class="review-trigger">
+            <svg aria-hidden="true"><use href="#star"/></svg><span>Request Computer Analysis</span>
+          </button>
+          <div id="review-progress" class="review-progress" hidden>
+            <div class="review-progress-head">
+              <span id="review-progress-text" aria-live="polite">Analyzing game…</span>
+              <button type="button" id="cancel-review">Cancel</button>
+            </div>
+            <div class="review-bar"><span id="review-bar-fill"></span></div>
+          </div>
+          <div id="review-summary" class="review-summary" hidden>
+            <div class="review-head">
+              <span class="review-title">Game Review</span>
+              <span id="review-depth" class="review-depth"></span>
+            </div>
+            <div class="review-acc-row">
+              <div class="review-acc review-acc-white">
+                <img src="assets/pieces/wK.svg" alt="" width="18" height="18">
+                <span class="acc-side">White</span>
+                <strong id="acc-white" class="acc-pill acc-pill-white">—</strong>
+              </div>
+              <div class="review-acc review-acc-black">
+                <img src="assets/pieces/bK.svg" alt="" width="18" height="18">
+                <span class="acc-side">Black</span>
+                <strong id="acc-black" class="acc-pill acc-pill-black">—</strong>
+              </div>
+            </div>
+            <div class="review-counts" aria-label="Move classification counts for White and Black">
+              <div class="rc-cell rc-best" title="Best moves (White / Black)">
+                <span class="rc-badge" aria-hidden="true">★</span>
+                <span class="rc-vals"><strong id="rc-best">0</strong><i aria-hidden="true">/</i><strong id="rc-best-b">0</strong></span>
+                <span class="rc-lbl">Best</span>
+              </div>
+              <div class="rc-cell rc-inacc" title="Inaccuracies (White / Black)">
+                <span class="rc-badge" aria-hidden="true">?!</span>
+                <span class="rc-vals"><strong id="rc-inacc">0</strong><i aria-hidden="true">/</i><strong id="rc-inacc-b">0</strong></span>
+                <span class="rc-lbl">Inacc</span>
+              </div>
+              <div class="rc-cell rc-mistake" title="Mistakes (White / Black)">
+                <span class="rc-badge" aria-hidden="true">?</span>
+                <span class="rc-vals"><strong id="rc-mistake">0</strong><i aria-hidden="true">/</i><strong id="rc-mistake-b">0</strong></span>
+                <span class="rc-lbl">Mistake</span>
+              </div>
+              <div class="rc-cell rc-blunder" title="Blunders (White / Black)">
+                <span class="rc-badge" aria-hidden="true">??</span>
+                <span class="rc-vals"><strong id="rc-blunder">0</strong><i aria-hidden="true">/</i><strong id="rc-blunder-b">0</strong></span>
+                <span class="rc-lbl">Blunder</span>
+              </div>
+            </div>
+            <p id="review-move-note" class="review-move-note" aria-live="polite" hidden></p>
+          </div>
+        </div>
       </section>
       <div class="notation">
         <div class="columns"><span>#</span><span>White</span><span>Black</span></div>
         <div id="moves" aria-label="Move list"></div>
         <div id="game-actions" role="group" aria-label="Game actions" hidden>
-          <button id="offer-draw"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9h14M5 15h14"/></svg>Draw</button>
+          <button id="offer-draw"><svg aria-hidden="true"><use href="#draw-icon"/></svg>Draw</button>
           <button id="resign"><svg aria-hidden="true"><use href="#flag"/></svg>Resign</button>
         </div>
         <button id="play-again" hidden><svg aria-hidden="true"><use href="#restart"/></svg>Play again</button>
@@ -404,7 +508,7 @@
           <button data-flip><svg><use href="#flip"/></svg>Flip board</button>
           <button data-formation="analysis"><svg aria-hidden="true"><use href="#gear"/></svg>Starting position</button>
           <button data-open="settings"><svg aria-hidden="true"><use href="#gear"/></svg>Settings</button>
-          <button id="suggest">Suggest move</button>
+          <button id="suggest"><svg aria-hidden="true"><use href="#lightbulb"/></svg>Suggest move</button>
         </div>
       </details>
     </div>

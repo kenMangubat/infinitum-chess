@@ -235,3 +235,278 @@ class AnalysisEngine {
     }
   }
 }
+
+// On-demand full-game computer analysis (Chess.com Game Review / Lichess Computer Analysis).
+// Evaluates every move at its own root position and identical search depth with a warm TT,
+// eliminating cross-ply horizon oscillation and resignation/timeout score distortion.
+function scoreToWinPct(score, side) {
+  const cp = side === "White" ? score : -score;
+  if (cp >= 29000) return 100;
+  if (cp <= -29000) return 0;
+  return 50 + 50 * (2 / (1 + Math.exp(-0.00368208 * cp)) - 1);
+}
+
+function classifyReviewMove(bestMoverScore, playedMoverScore, playedCode, bestCode, bestNotation, meta = {}) {
+  const { onlyMove = false, evalBefore = 0, evalAfter = 0, depth = 0 } = meta;
+  if (onlyMove) {
+    return {
+      tag: "forced",
+      winLoss: 0,
+      cpLoss: 0,
+      accuracy: 100,
+      onlyMove: true,
+      bestNotation: "",
+      evalBefore,
+      evalAfter,
+      depth
+    };
+  }
+  const beforeWin = scoreToWinPct(bestMoverScore, "White");
+  const afterWin = scoreToWinPct(playedMoverScore, "White");
+  const winLoss = Math.max(0, beforeWin - afterWin);
+  const cpLoss = Math.max(0, bestMoverScore - playedMoverScore);
+  const accuracy = Math.max(0, Math.min(100, 103.1668 * Math.exp(-0.04354 * winLoss) - 3.1669));
+  const isTop = Boolean(bestCode && playedCode === bestCode);
+  const allowedMate = bestMoverScore > -29000 && playedMoverScore <= -29000;
+  const threwMate = bestMoverScore >= 29000 && playedMoverScore < 250;
+  const missedMate = bestMoverScore >= 29000 && playedMoverScore < 29000;
+  const competitive = Math.abs(bestMoverScore) < 600 || playedMoverScore < 450;
+
+  let tag = "good";
+  if (isTop || (winLoss <= 0.5 && cpLoss <= 8 && !missedMate)) {
+    tag = "best";
+  } else if (allowedMate || threwMate || winLoss > 20.0 || (competitive && cpLoss >= 260)) {
+    tag = "blunder";
+  } else if (missedMate || winLoss > 10.0 || (competitive && cpLoss >= 130)) {
+    tag = "mistake";
+  } else if (winLoss > 5.0 || (competitive && cpLoss >= 60)) {
+    tag = "inaccuracy";
+  } else if (winLoss <= 2.2 && cpLoss <= 25) {
+    tag = "excellent";
+  }
+  return {
+    tag,
+    winLoss,
+    cpLoss,
+    accuracy,
+    onlyMove: false,
+    bestNotation: (isTop || tag === "best") ? "" : (bestNotation || ""),
+    evalBefore,
+    evalAfter,
+    depth
+  };
+}
+
+// Lichess-inspired harmonic + volatility-weighted blend so real blunders are never masked
+// by routine opening moves, and forced single-reply moves do not inflate accuracy.
+function computeReviewAccuracy(entries) {
+  if (!entries.length) return null;
+  const graded = entries.filter(e => !e.onlyMove);
+  const list = graded.length ? graded : entries;
+  let wSum = 0, wAcc = 0, invSum = 0;
+  for (const e of list) {
+    const winBefore = scoreToWinPct(e.bestMoverScore, "White");
+    const sharp = Math.abs(winBefore - 50) < 35;
+    const weight = Math.max(0.5, Math.min(12, (sharp ? 2.4 : 1.0) + e.winLoss * (sharp ? 0.22 : 0.12)));
+    wSum += weight;
+    wAcc += weight * e.accuracy;
+    invSum += 1 / Math.max(5, e.accuracy);
+  }
+  const weightedMean = wAcc / wSum;
+  const harmonicMean = list.length / invSum;
+  return Math.round(((weightedMean + harmonicMean) / 2) * 10) / 10;
+}
+
+function reviewWorkerMain(job) {
+  const { module, board, zones, positions, minDepth, maxDepth, budgetMs } = job;
+  const workerCore = createCore(module, board, zones, () => {});
+  const { api, load, moves, apply, encode } = workerCore;
+  const reports = [];
+  const history = [];
+  const totalMoves = Math.max(0, positions.length - 1);
+
+  for (let i = 0; i < totalMoves; ++i) {
+    const pos = positions[i];
+    const nextPos = positions[i + 1];
+    const playedCode = nextPos.moveCode;
+    const sign = pos.side === "White" ? 1 : -1;
+
+    api.beginSearch();
+    const startIdx = Math.max(0, history.length - (pos.quiet || 0));
+    for (let h = startIdx; h < history.length; ++h) {
+      load(history[h]);
+      api.remember();
+    }
+    load(pos);
+    const legal = moves(pos);
+    if (!legal.length) {
+      reports.push({
+        bestScore: 0, playedScore: 0, best: 0, bestNotation: "",
+        depth: 0, onlyMove: true, sign
+      });
+      postMessage({ progress: i + 1, total: totalMoves });
+      history.push(pos);
+      continue;
+    }
+
+    const roots = legal.map(encode);
+    if (roots.length === 1) {
+      let s = 0, dDone = 0;
+      for (let d = 1; d <= Math.min(4, minDepth); ++d) {
+        load(pos);
+        const v = searchRoot(api, d, roots, null);
+        if (v === null) break;
+        s = v;
+        dDone = d;
+        if (Math.abs(v) >= 29000) break;
+      }
+      reports.push({
+        bestScore: s, playedScore: s, best: roots[0], bestNotation: "",
+        depth: dDone, onlyMove: true, sign
+      });
+      postMessage({ progress: i + 1, total: totalMoves });
+      history.push(pos);
+      continue;
+    }
+
+    const t0 = performance.now();
+    let best = roots[0], bestScore = 0, depth = 0, hint = null;
+    for (let d = 1; d <= maxDepth; ++d) {
+      load(pos);
+      const s = searchRoot(api, d, roots, hint);
+      if (s === null) break;
+      const codes = new Uint32Array(api.memory.buffer, api.variation(), d);
+      best = codes[0] || best;
+      bestScore = s;
+      depth = d;
+      hint = { best, estimate: s };
+      if (Math.abs(s) >= 29000) break;
+      const elapsed = performance.now() - t0;
+      if (d >= minDepth && elapsed >= budgetMs) break;
+      if (d === 7 && elapsed >= 120) break;
+    }
+
+    let playedScore = bestScore;
+    if (playedCode && playedCode !== best && roots.includes(playedCode)) {
+      load(pos);
+      const ps = searchRoot(api, depth, [playedCode], null);
+      if (ps !== null) {
+        if (ps > bestScore) {
+          bestScore = ps;
+          playedScore = ps;
+          best = playedCode;
+        } else {
+          playedScore = ps;
+        }
+      }
+    }
+
+    let bestNotation = "";
+    if (best && best !== playedCode) {
+      const bestMove = legal.find(m => encode(m) === best);
+      if (bestMove) {
+        const afterBest = apply(pos, bestMove);
+        const check = api.inCheck(Number(afterBest.side === "Black"));
+        bestNotation = moveNotation(bestMove, legal) + (check ? (api.legal() ? "+" : "#") : "");
+      }
+    }
+    reports.push({
+      bestScore, playedScore, best, bestNotation, depth, onlyMove: false, sign
+    });
+    postMessage({ progress: i + 1, total: totalMoves });
+    history.push(pos);
+  }
+  postMessage({ done: true, reports });
+}
+
+class GameReviewer {
+  worker = null;
+
+  cancel() {
+    if (this.worker) {
+      this.worker.terminate();
+      this.worker = null;
+    }
+  }
+
+  run(line, onProgress, onComplete, { minDepth = 6, maxDepth = 8, budgetMs = 260 } = {}) {
+    this.cancel();
+    const chain = [];
+    for (let n = line.root; n; n = n.children[0]) chain.push(n);
+    if (chain.length < 2) return onComplete(null);
+    const positions = chain.map(n => n.pos);
+    const source = [squareName, moveNotation, createCore, searchRoot, reviewWorkerMain]
+      .map(fn => fn.toString()).join("\n") +
+      "\nonmessage = e => reviewWorkerMain(e.data);";
+    const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
+    let worker;
+    try {
+      worker = new Worker(url);
+    } catch {
+      return onComplete(null);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+    this.worker = worker;
+    worker.onerror = worker.onmessageerror = () => {
+      if (worker !== this.worker) return;
+      this.cancel();
+      onComplete(null);
+    };
+    worker.onmessage = ({ data }) => {
+      if (worker !== this.worker) return;
+      if (data.progress !== undefined) {
+        onProgress(data.progress, data.total);
+        return;
+      }
+      if (!data.done) return;
+      this.cancel();
+      const { reports } = data;
+      const byNode = new Map();
+      const entries = { White: [], Black: [] };
+      const summary = {
+        White: { accuracy: null, count: 0, best: 0, excellent: 0, good: 0, forced: 0, inaccuracy: 0, mistake: 0, blunder: 0 },
+        Black: { accuracy: null, count: 0, best: 0, excellent: 0, good: 0, forced: 0, inaccuracy: 0, mistake: 0, blunder: 0 }
+      };
+      let minD = Infinity, maxD = 0;
+      for (let i = 1; i < chain.length; ++i) {
+        const node = chain[i];
+        const mover = chain[i - 1].pos.side;
+        const rep = reports[i - 1];
+        const evalBefore = rep.bestScore ? rep.sign * rep.bestScore : 0;
+        const evalAfter = rep.playedScore ? rep.sign * rep.playedScore : 0;
+        if (rep.depth && !rep.onlyMove) {
+          minD = Math.min(minD, rep.depth);
+          maxD = Math.max(maxD, rep.depth);
+        }
+        const info = classifyReviewMove(
+          rep.bestScore,
+          rep.playedScore,
+          node.pos.moveCode,
+          rep.best,
+          rep.bestNotation,
+          { onlyMove: rep.onlyMove, evalBefore, evalAfter, depth: rep.depth }
+        );
+        byNode.set(node.id, info);
+        entries[mover].push({ ...info, bestMoverScore: rep.bestScore });
+        const bucket = summary[mover];
+        bucket.count++;
+        bucket[info.tag]++;
+      }
+      for (const side of ["White", "Black"]) {
+        summary[side].accuracy = computeReviewAccuracy(entries[side]);
+      }
+      const depthRange = maxD ? (minD === maxD ? String(maxD) : minD + "–" + maxD) : "";
+      onComplete({ byNode, summary, depthRange, rootId: line.root.id });
+    };
+    worker.postMessage({
+      module: infinitumModule,
+      board: diagram,
+      zones: zoneSquares,
+      positions,
+      minDepth,
+      maxDepth,
+      budgetMs
+    });
+  }
+}
