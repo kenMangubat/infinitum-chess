@@ -161,6 +161,39 @@ async function testHeldPawn(browser) {
   await page.close();
 }
 
+async function testReviewNavigation(browser) {
+  const page = await browser.newPage({ viewport: { width: 360, height: 640 }, isMobile: true, hasTouch: true });
+  const tap = selector => page.locator(selector).tap();
+  await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
+  await tap("[data-open=setup]");
+  await tap("#bot-start");
+  await tap('.board [data-square="64"]');
+  await tap('.board [data-square="54"]');
+  await page.waitForFunction(() => document.querySelectorAll("#moves [data-node]").length === 2);
+  await tap("#resign");
+  await tap("#confirm-action");
+  await tap("#analyze-game");
+  await page.waitForSelector("#review-summary");
+  for (const [width, height] of [[360, 640], [390, 844], [640, 360]]) {
+    await page.setViewportSize({ width, height });
+    for (const step of ["previous", "next"]) {
+      // A locator tap would scroll the button into view and mask the regression.
+      const { x, y, visible } = await page.evaluate(step => {
+        const button = document.querySelector('[data-step="' + step + '"]');
+        const rect = button.getBoundingClientRect();
+        const x = rect.left + rect.width / 2;
+        const y = rect.top + rect.height / 2;
+        return { x, y, visible: rect.height >= 44 && rect.bottom <= innerHeight &&
+          button.contains(document.elementFromPoint(x, y)) };
+      }, step);
+      assert.ok(visible, width + "x" + height + " " + step + " needs scrolling");
+      await page.touchscreen.tap(x, y);
+      assert.equal(await page.locator("[data-step=next]").isDisabled(), step === "next");
+    }
+  }
+  await page.close();
+}
+
 async function test(browser) {
   const page = await browser.newPage({
     viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true,
@@ -443,6 +476,7 @@ async function test(browser) {
     const browser = await engine.launch(options);
     try {
       await testHeldPawn(browser);
+      await testReviewNavigation(browser);
       await test(browser);
       console.log(engine.name() + " passed touch interactions and " + sizes.length + " viewport sizes");
     } finally {

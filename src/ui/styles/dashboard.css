@@ -1564,6 +1564,21 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   .clock-player { font-size: 14px }
   .clock-side { font-size: 12px }
   .clock img { width: 21px; height: 21px }
+  /* Keep review navigation within thumb reach as the summary expands. */
+  .preview-controls:has(#game-review:not([hidden])) {
+    scroll-padding-bottom: 57px;
+  }
+  .preview-controls:has(#game-review:not([hidden])) .notation { display: contents }
+  .preview-controls:has(#game-review:not([hidden])) #moves { min-height: 100px }
+  .preview-controls:has(#game-review:not([hidden])) .navigation {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex: none;
+    padding: 6px;
+    gap: 6px;
+  }
+  .preview-controls:has(#game-review:not([hidden])) .navigation button { min-height: 44px }
 }
 @media (orientation: portrait), (max-width: 459px) {
   #preview.analysis[open] {
