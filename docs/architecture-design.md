@@ -167,7 +167,7 @@ The first command times six seeded positions at depth 6, excluding worker startu
 
 #### Play vs Computer
 
-`testing.js` runs one worker per bot move. Search starts at two plies, which includes the opponent’s reply. Each completed depth supplies a legal fallback. With little time left the bot shortens its normal delay and search budget using the remaining clock and increment. Hints use Focused search without intentional errors.
+`testing.js` runs one worker per bot move. Search starts at two plies, which includes the opponent’s reply. A held piece never delays a bot reply or the clock switch. With no premoves queued, the board keeps the drag active if the piece still has legal moves and refreshes its targets. Each completed depth supplies a legal fallback. With little time left the bot shortens its normal delay and search budget using the remaining clock and increment. Hints use Focused search without intentional errors.
 
 | Level | Target plies | Good | Inaccuracy | Mistake | Blunder |
 | --- | ---: | ---: | ---: | ---: | ---: |

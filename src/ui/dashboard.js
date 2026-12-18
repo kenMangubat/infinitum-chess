@@ -192,7 +192,6 @@ let flipped = false;
 let selected = null;
 let menuNodeId = null;
 let botTimer = null;
-let pendingBotMove = null;
 let resultTimer = null;
 let premoveQueue = [];
 let premoveTimer = null;
@@ -374,7 +373,6 @@ function startClocks(tc) {
 }
 
 function cancelBot() {
-  pendingBotMove = null;
   if (botTimer !== null) {
     clearTimeout(botTimer);
     botTimer = null;
@@ -705,12 +703,19 @@ function compute(play) {
       botTimer = setTimeout(() => {
         botTimer = null;
         if (!preview.open || !botTurn()) return;
-        // Defer DOM rebuild while the player is mid-drag so the piece never drops out of hand.
-        if (drag && suppressClick) {
-          pendingBotMove = move;
-          return;
-        }
+        // A bot reply replaces every tile. Reconnect the pointer only to a legal source.
+        const held = drag;
         commit(move, true);
+        if (held && interactive() && !premoveQueue.length) {
+          const from = Number(held.tile.dataset.index);
+          const tile = board.querySelector('.movable[data-index="' + from + '"]');
+          if (tile) {
+            beginDrag(tile, held.id, held.x, held.y);
+            drag.curX = held.curX;
+            drag.curY = held.curY;
+            if (suppressClick) activateDrag();
+          }
+        }
       }, wait);
     } else {
       selectSquare(move.from);
@@ -1358,29 +1363,39 @@ board.onpointerdown = event => {
   if (prefs.moveMethod === "click") return;
   const tile = event.target.closest(".movable");
   if (!tile) return;
+  beginDrag(tile, event.pointerId, event.clientX, event.clientY);
+};
+
+function beginDrag(tile, id, x, y) {
   const rect = tile.getBoundingClientRect();
   const idx = Number(tile.dataset.index);
   const c = flipped ? 9 - (idx % 10) : (idx % 10);
   const r = flipped ? 9 - Math.floor(idx / 10) : Math.floor(idx / 10);
   const tiles = new Array(100);
   for (const el of board.querySelectorAll("[data-index]")) tiles[Number(el.dataset.index)] = el;
-  tile.setPointerCapture(event.pointerId);
+  tile.setPointerCapture(id);
   drag = {
     tile,
     tiles,
-    id: event.pointerId,
-    x: event.clientX,
-    y: event.clientY,
+    id, x, y,
     cx: rect.left + rect.width / 2,
     cy: rect.top + rect.height / 2,
     w: rect.width,
     h: rect.height,
     gridLeft: rect.left - c * rect.width,
     gridTop: rect.top - r * rect.height,
-    curX: event.clientX,
-    curY: event.clientY
+    curX: x,
+    curY: y
   };
-};
+}
+
+function activateDrag() {
+  selectSquare(Number(drag.tile.dataset.index));
+  drag.tile.classList.remove("sliding");
+  drag.tile.classList.add("dragging");
+  board.classList.add("is-dragging");
+  paintDrag();
+}
 board.onpointermove = event => {
   if (arrowDrag && arrowDrag.id === event.pointerId) {
     const over = document.elementFromPoint(event.clientX, event.clientY)?.closest("[data-square]");
@@ -1399,11 +1414,7 @@ board.onpointermove = event => {
     if (Math.hypot(drag.curX - drag.x, drag.curY - drag.y) < threshold) return;
     suppressClick = true;
     if (!canPremove()) cancelBot();
-    selectSquare(Number(drag.tile.dataset.index));
-    drag.tile.classList.remove("sliding");
-    drag.tile.classList.add("dragging");
-    board.classList.add("is-dragging");
-    paintDrag();
+    activateDrag();
     return;
   }
   if (dragFrame === null) dragFrame = requestAnimationFrame(paintDrag);
@@ -1460,11 +1471,6 @@ board.onlostpointercapture = board.onpointercancel = board.onpointerup = event =
       if (opts.length) pick(targetIdx, drop, event.altKey);
       else selectSquare(null);
     }
-  }
-  if (pendingBotMove) {
-    const deferred = pendingBotMove;
-    pendingBotMove = null;
-    if (preview.open && botTurn()) commit(deferred, true);
   }
 };
 // The board can resize independently of the window (especially during rotation).

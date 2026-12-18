@@ -136,6 +136,31 @@ async function testSettings(page) {
   await tap('#preview button[aria-label="Close"]');
 }
 
+async function testHeldPawn(browser) {
+  const page = await browser.newPage();
+  await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
+  await page.click("[data-open=setup]");
+  await page.click(".side-option:has([value=black])");
+  await page.click("#bot-start");
+  const pawn = '.board [data-square="34"]';
+  const destination = '.board [data-square="44"]';
+  // The bot must finish its turn before the player releases a held pawn.
+  const box = await page.locator(pawn).boundingBox();
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - box.height);
+  assert.ok(await page.locator(destination + ".premove-target").count());
+  await page.waitForSelector('[data-clock="Black"].active', { timeout: 5000 });
+  assert.ok(await page.locator(pawn + ".dragging").count());
+  assert.ok(await page.locator(destination + ".target").count());
+  await page.mouse.up();
+  assert.equal(await page.locator(destination).getAttribute('data-piece'), 'p');
+  assert.equal(await page.locator(".dragging").count(), 0);
+  await page.close();
+}
+
 async function test(browser) {
   const page = await browser.newPage({
     viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true,
@@ -417,6 +442,7 @@ async function test(browser) {
     const options = engine === chromium && process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {};
     const browser = await engine.launch(options);
     try {
+      await testHeldPawn(browser);
       await test(browser);
       console.log(engine.name() + " passed touch interactions and " + sizes.length + " viewport sizes");
     } finally {
