@@ -2082,7 +2082,7 @@ function openPieceLesson() {
     pair.replaceChildren(icon(code), icon(code.toLowerCase()));
     dialog.querySelector("#piece-name").textContent = name;
     dialog.querySelector("#piece-value").textContent = code === "K" ? "King capture ends the game" :
-      "Engine estimate · " + reviewPieceValue(code) / 100 + (code === "P" ? " pawn" : " pawns");
+      "Value= " + reviewPieceValue(code) / 100;
     dialog.querySelector("#piece-description").textContent = lesson.description;
     dialog.querySelector("#practice-hint").textContent = lesson[mode] ||
       "From f2, the " + name + " can also move from the empty squares e2, e3 and f3. Gold dots show the extra destinations.";
