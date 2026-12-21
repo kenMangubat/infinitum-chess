@@ -574,14 +574,14 @@ function animateSlide({ move, reverse, drop, premove }, surface = board, options
   }
 }
 
-function renderTile(x, y, { position, options, cells = position.cells, movable, premoveSquares, premoveNext, practice }) {
+function renderTile(x, y, { position, options, cells = position.cells, movable, premoveSquares, premoveNext, practice, revealFrom }) {
   const index = y * 10 + x;
   const piece = cells[index];
   const editable = movable && boardInteractive() && piece !== "#";
   const choices = practice?.targets.get(index);
   const target = choices?.[0];
   const selectablePawn = practice?.pawns && piece === "P";
-  const tile = document.createElement(editable || target || selectablePawn ? "button" : "i");
+  const tile = document.createElement(editable || target || selectablePawn || revealFrom === index ? "button" : "i");
 
   if (piece === "#") return tile;
 
@@ -2014,6 +2014,82 @@ const pieceLessons = [
     capture: "Capture the first opponent along an open line. Opposing pieces other than the King can capture the Wizard." }
 ];
 
+function lessonIcon(code) {
+  const tile = document.createElement("i");
+  tile.dataset.piece = code;
+  tile.setAttribute("aria-hidden", "true");
+  return tile;
+}
+
+function openZoneLesson() {
+  const dialog = document.querySelector("#zones");
+  const surface = dialog.querySelector("#zone-board");
+  const caption = dialog.querySelector("#zone-caption");
+  const gallery = dialog.querySelector("#zone-pieces");
+  const controls = dialog.querySelectorAll("[data-zone], [data-rook]");
+  const coordinates = side => friendlyZoneSquares(side).map(squareName).join(", ");
+
+  function showExample(button) {
+    for (const control of controls) control.setAttribute("aria-pressed", control === button);
+    const { zone, rook } = button.dataset;
+    const cells = diagram.replace(/[a-z]/gi, ".").split("");
+    const from = rook ? squareIndex(rook) : null;
+    if (rook) {
+      cells[squareIndex("c1")] = "K";
+      cells[squareIndex("h10")] = "k";
+      cells[from] = "R";
+    }
+    const position = { ...initialPosition(), cells: cells.join(""), rookRights: [] };
+    renderGrid(surface, false, { position, options: {}, revealFrom: from });
+    if (zone) {
+      const sides = zone === "both" ? ["White", "Black"] : [zone];
+      for (const side of sides) {
+        for (const index of friendlyZoneSquares(side)) {
+          surface.querySelector('[data-square="' + index + '"]').classList.add("zone-highlight");
+        }
+      }
+      caption.textContent = sides.map(side => side + " · " + coordinates(side)).join("\n");
+      return;
+    }
+
+    const toggle = surface.querySelector("button");
+    const moves = legalMoves(position).filter(move => move.from === from);
+    const extra = moves.filter(move => move.virtual).length;
+    const prompt = "Select the White Rook on " + rook + " to see its moves.";
+    caption.textContent = prompt;
+    toggle.setAttribute("aria-label", "White Rook on " + rook);
+    toggle.setAttribute("aria-pressed", "false");
+    toggle.onclick = () => {
+      const reveal = toggle.getAttribute("aria-pressed") === "false";
+      toggle.setAttribute("aria-pressed", reveal);
+      for (const move of moves) {
+        const tile = surface.querySelector('[data-square="' + move.to + '"]');
+        tile.classList.toggle("target", reveal);
+        tile.classList.toggle("projected", reveal && move.virtual);
+      }
+      caption.textContent = reveal ? (moves.length - extra) + " ordinary moves · " + extra + " extra moves" : prompt;
+    };
+  }
+
+  for (const { code, name } of pieceLessons) {
+    const item = document.createElement("span");
+    item.append(lessonIcon(code), name);
+    gallery.append(item);
+  }
+  applyBoardTheme(surface, prefs.theme);
+  for (const button of controls) button.onclick = () => {
+    showExample(button);
+    dialog.scrollTop = 0;
+  };
+  showExample(dialog.querySelector('[data-zone="both"]'));
+  dialog.onclose = () => {
+    surface.replaceChildren();
+    gallery.replaceChildren();
+  };
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
 function openPieceLesson() {
   const dialog = document.querySelector("#pieces");
   const surface = dialog.querySelector("#practice-board");
@@ -2023,13 +2099,6 @@ function openPieceLesson() {
   const status = dialog.querySelector("#practice-status");
   let current = 0, mode = "normal", position, from;
   const targets = new Map();
-
-  function icon(code) {
-    const tile = document.createElement("i");
-    tile.dataset.piece = code;
-    tile.setAttribute("aria-hidden", "true");
-    return tile;
-  }
 
   function draw() {
     const pawns = pieceLessons[current].code === "P";
@@ -2079,7 +2148,7 @@ function openPieceLesson() {
     from = pawns ? null : squareIndex(mode === "zone" ? "f2" : castle ? "f1" : "e5");
     if (from !== null) cells[from] = code;
     position = { ...initialPosition(), cells: cells.join(""), rookRights: castle ? ["c1", "h1"].map(squareIndex) : [] };
-    pair.replaceChildren(icon(code), icon(code.toLowerCase()));
+    pair.replaceChildren(lessonIcon(code), lessonIcon(code.toLowerCase()));
     dialog.querySelector("#piece-name").textContent = name;
     dialog.querySelector("#piece-value").textContent = code === "K" ? "King capture ends the game" :
       "Value= " + reviewPieceValue(code) / 100;
@@ -2099,7 +2168,7 @@ function openPieceLesson() {
   }
   selector.replaceChildren(...pieceLessons.map(({ code, name }, index) => {
     const button = document.createElement("button");
-    button.append(icon(code), name);
+    button.append(lessonIcon(code), name);
     button.onclick = () => select(index);
     return button;
   }));
@@ -2147,6 +2216,7 @@ for (const button of document.querySelectorAll("[data-open]")) {
     if (target === "analysis") return openBoard();
     if (target === "settings") return openSettings();
     if (target === "pieces") return openPieceLesson();
+    if (target === "zones") return openZoneLesson();
     if (target === "introduction") {
       applyBoardTheme(studyBoard, prefs.theme);
       renderGrid(studyBoard, false, { position: initialPosition({ wizards: true }), options: prefs });

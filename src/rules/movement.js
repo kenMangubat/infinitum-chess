@@ -162,6 +162,10 @@ function premoveBoard(pos, queue, side) {
   return { cells: cells.join(""), side, rookRights, castled, fresh };
 }
 
+function friendlyZoneSquares(side) {
+  return zoneSquares.filter(i => (i >= 50) === (side === "White"));
+}
+
 function premoveMoves(pos, from, queue, side) {
   const vpos = premoveBoard(pos, queue, side);
   const piece = vpos.cells[from];
@@ -171,7 +175,7 @@ function premoveMoves(pos, from, queue, side) {
   const white = side === "White";
   const forward = white ? -1 : 1;
   const base = white ? 90 : 0;
-  const friendlyZone = zoneSquares.filter(i => (i >= 50) === white);
+  const friendlyZone = friendlyZoneSquares(side);
   const byDest = new Map();
 
   function add(to, extra = {}) {

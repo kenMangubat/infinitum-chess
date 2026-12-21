@@ -372,12 +372,36 @@ async function test(browser) {
   assert.equal(await sections.locator("svg:visible").count(), 4);
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
-  const topics = page.locator("#mechanics[open] > button:disabled");
+  const topics = page.locator("#mechanics[open] > button");
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 9);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
   ]);
   assert.equal(await topics.locator("svg").count(), 10);
+  await tap('[data-open="zones"]');
+  const zoneBoard = page.locator("#zone-board");
+  assert.equal(await zoneBoard.locator("[data-square]").count(), 92);
+  assert.equal(await zoneBoard.locator(".zone-highlight").count(), 8);
+  assert.equal(await page.locator("#zone-pieces [data-piece]").count(), 7);
+  for (const [side, squares] of [["White", ["e2", "e3", "f2", "f3"]], ["Black", ["e8", "e9", "f8", "f9"]]]) {
+    await tap('[data-zone="' + side + '"]');
+    assert.deepEqual(await zoneBoard.locator(".zone-highlight").evaluateAll(tiles =>
+      tiles.map(tile => squareName(Number(tile.dataset.square))).sort()), squares);
+  }
+  for (const square of ["e5", "f2", "f9"]) {
+    await tap('[data-rook="' + square + '"]');
+    assert.equal(await zoneBoard.locator(".target").count(), 0);
+    await tap("#zone-board button");
+    assert.ok(await zoneBoard.locator(".target:not(.projected)").count());
+    assert.equal(await zoneBoard.locator(".projected").count() > 0, square === "f2");
+    await tap("#zone-board button");
+    assert.equal(await zoneBoard.locator(".target").count(), 0);
+  }
+  await tap('[data-zone="both"]');
+  assert.equal(await zoneBoard.locator("[data-piece]").count(), 0);
+  await tap("#zones .row button");
+  await page.waitForSelector("#zone-board:empty", { state: "attached" });
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");
   assert.equal(await page.locator("#study[open]").count(), 1);

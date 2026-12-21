@@ -159,7 +159,7 @@
   </dialog>
   <dialog id="mechanics" class="study-menu" aria-labelledby="mechanics-title">
     <div class="row"><h2 id="mechanics-title">Rules &amp; Mechanics</h2></div>
-    <button disabled>
+    <button data-open="zones">
       <svg aria-hidden="true"><use href="#board-icon"/></svg>
       <span><strong>Infinitum Squares</strong>Find the four squares in each side’s zone.</span>
     </button>
@@ -199,6 +199,36 @@
       <svg aria-hidden="true"><use href="#draw-icon"/></svg>
       <span><strong>Draw Conditions</strong>Explore stalemate, repeated positions and bare Kings.</span>
     </button>
+  </dialog>
+  <dialog id="zones" aria-labelledby="zones-title">
+    <div class="row"><h2 id="zones-title">Infinitum Squares</h2></div>
+    <div class="lesson-content">
+      <figure>
+        <div class="zone-controls" role="group" aria-label="Highlight a zone">
+          <button data-zone="White">White zone</button>
+          <button data-zone="Black">Black zone</button>
+          <button data-zone="both">Both zones</button>
+        </div>
+        <div id="zone-board" class="theme-preview" role="group" aria-label="Infinitum zones"></div>
+        <figcaption id="zone-caption" role="status"></figcaption>
+      </figure>
+      <div>
+        <h3>What are Infinitum Squares?</h3>
+        <p>Each side has a 2×2 zone. A piece in its own zone can also move and attack from the other empty squares in that zone.</p>
+        <h3>Which pieces benefit?</h3>
+        <div id="zone-pieces" class="theme-preview"></div>
+        <p>Pawns never gain extra moves. Opposing pieces get no bonus in your zone.</p>
+        <h3>Compare the White Rook</h3>
+        <div class="zone-controls" role="group" aria-label="Rook demonstration">
+          <button data-rook="e5">Outside</button>
+          <button data-rook="f2">Own zone</button>
+          <button data-rook="f9">Opponent’s zone</button>
+        </div>
+        <div class="practice-key"><span>Ordinary moves</span><span>Extra moves</span></div>
+        <p>Occupied squares cannot serve as extra starting points. To capture a piece in a zone, reach the square it actually occupies.</p>
+      </div>
+    </div>
+    <div class="piece-navigation"><button disabled>Next · Projection Mechanics<svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
   </dialog>
   <dialog id="introduction" aria-labelledby="introduction-title">
     <div class="row">

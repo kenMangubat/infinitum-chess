@@ -10,6 +10,8 @@ const has = (line, a, b) => line.choices(at(a), at(b)).length > 0;
 const play = (line, a, b, option) => assert.ok(line.record(at(a), at(b), option), a + " to " + b);
 
 // Board geometry, starting position, and validation.
+assert.deepEqual(friendlyZoneSquares("White").map(squareName), ["e2", "f2", "e3", "f3"]);
+assert.deepEqual(friendlyZoneSquares("Black").map(squareName), ["e8", "f8", "e9", "f9"]);
 assert.equal([...diagram].filter(p => p !== "#").length, 92);
 assert.equal([...diagram].filter(p => /[a-z]/i.test(p)).length, 30);
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("#", ".") }));

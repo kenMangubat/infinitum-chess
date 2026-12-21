@@ -46,7 +46,7 @@ button {
   justify-content: center;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
-button:where(:not([data-index], #practice-board button)):hover { color: var(--ink); background: var(--hover) }
+button:where(:not([data-index], #practice-board button, #zone-board button)):hover { color: var(--ink); background: var(--hover) }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
 main {
   position: relative;
@@ -378,7 +378,7 @@ p { color: var(--muted); margin-top: 9px }
 .primary:disabled { opacity: .45; cursor: default; box-shadow: none }
 dialog { width: min(94%, 440px); padding: 24px }
 dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px) }
-.study-menu, #introduction, #pieces {
+.study-menu, #introduction, #pieces, #zones {
   width: min(94%, 640px);
   max-height: 92dvh;
   --study-inset: clamp(14px, 4vw, 28px);
@@ -386,8 +386,8 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   background: #100e0b;
   border-color: #8c6026;
 }
-#introduction, #pieces, .study-menu .row { padding-inline: var(--study-inset) }
-:is(.study-menu, #introduction, #pieces) .row {
+#introduction, #pieces, #zones, .study-menu .row { padding-inline: var(--study-inset) }
+:is(.study-menu, #introduction, #pieces, #zones) .row {
   position: sticky;
   z-index: 1;
   top: 0;
@@ -396,7 +396,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   border-bottom: 1px solid #60431f;
 }
 .study-menu h2 { font-size: 24px }
-:is(.study-menu, #introduction, #pieces) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
+:is(.study-menu, #introduction, #pieces, #zones) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
 .study-menu > button {
   width: 100%;
   gap: clamp(10px, 2vw, 16px);
@@ -412,7 +412,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 .study-menu > button:disabled { cursor: default }
 .study-menu > button:enabled:is(:hover, :focus-visible) { background: #271d10 }
 .study-menu > button:enabled strong, #introduction small { color: #ffce72 }
-#introduction, #pieces { width: min(95%, 960px) }
+#introduction, #pieces, #zones { width: min(95%, 960px) }
 #introduction small { font-weight: 600; letter-spacing: .06em }
 #introduction h2 { margin-top: 4px; font-size: clamp(18px, 3vw, 25px) }
 .lesson-content {
@@ -446,14 +446,14 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   background: #201c16;
   color: #e0d8c8;
 }
-#piece-selector i, #piece-pair i {
+#piece-selector i, #piece-pair i, #zone-pieces i {
   display: block;
   width: min(95%, 42px);
   aspect-ratio: 1;
   background: #cfb78e;
   border-radius: 6px;
 }
-#pieces button[aria-pressed="true"] {
+#pieces button[aria-pressed="true"], .zone-controls button[aria-pressed="true"] {
   box-shadow: inset 0 0 0 1px #d89e3e;
   color: #ffda84;
   background: #392911;
@@ -493,7 +493,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #practice-board button:is(:hover, :focus-visible) { outline: 2px solid white; outline-offset: -2px }
 #practice-board .castle-target { box-shadow: inset 0 0 0 3px #14804b }
 #practice-board .selected { box-shadow: inset 0 0 0 3px #ffbf37 }
-#practice-board :is(.target, .capture)::after, .practice-key span::before {
+#practice-board :is(.target, .capture)::after, #zone-board .target::after, .practice-key span::before {
   content: "";
   width: 10px;
   aspect-ratio: 1;
@@ -501,12 +501,12 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   background: #39cf76;
   box-shadow: 0 0 0 1px #124e30;
 }
-#practice-board button::after { width: 30% }
-#practice-board .projected::after, .practice-key span:last-child::before {
+#practice-board button::after, #zone-board .target::after { width: 30% }
+#practice-board .projected::after, #zone-board .projected::after, .practice-key span:last-child::before {
   background: #ffce39;
   box-shadow: 0 0 0 1px #7e4b00;
 }
-#practice-board .capture::after, .practice-key span:nth-child(2)::before {
+#practice-board .capture::after, .practice-key span:nth-child(2):not(:last-child)::before {
   background: none;
   box-shadow: inset 0 0 0 2px #ff4949;
 }
@@ -527,6 +527,28 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   #pieces figure { max-width: 390px }
   #practice-modes button, .piece-navigation button { font-size: 12px }
   .practice-key { gap: 10px; font-size: 12px }
+}
+#zones h3 { margin: 16px 0 6px; font-size: 17px; color: #ffce72 }
+#zones h3:first-child { margin-top: 0 }
+#zones p { margin: 0; color: #ded8ce; line-height: 1.4 }
+.zone-controls, #zone-pieces { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; margin-bottom: 12px }
+.zone-controls button { background: #26221d; color: #e4ded5; font-size: 13px; padding: 6px 2px; min-height: 44px }
+#zone-board .zone-highlight { box-shadow: inset 0 0 0 2px #fff2af, inset 0 0 0 3px #674619 }
+#zone-board .target { display: grid; place-items: center }
+#zone-board button { padding: 0; border-radius: 0; outline: 3px solid #ffca42; outline-offset: -3px }
+#zone-board button:focus-visible { outline-color: white }
+#zone-caption { white-space: pre-line; min-height: 3em; color: #ffda84 }
+#zone-pieces span { display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: clamp(10px, 2.6vw, 12px) }
+#zone-pieces span:first-child { color: #ffad97 }
+#zone-pieces span:first-child::after { content: "No bonus"; font-size: 10px }
+#zones .practice-key { margin-bottom: 12px; font-size: 13px }
+#zones .piece-navigation button { margin-left: auto; cursor: default; background: none; color: var(--muted) }
+@media (max-width: 700px) {
+  #zones { --study-inset: 12px }
+  #zones .lesson-content { gap: 10px; padding-top: 12px }
+  #zone-pieces { gap: 2px }
+  #zone-pieces span:first-child::after { content: none }
+  #zones .row { padding-block: 4px }
 }
 #mechanics > button { padding-block: 10px; line-height: 1.35 }
 .study-menu > button + button { border-top: 1px solid #30291e }
@@ -1167,13 +1189,13 @@ button[hidden], .move-menu[hidden] { display: none }
   border: 1px solid var(--edge);
   padding: 13px 14px 3px 4px;
 }
-#theme-preview, #study-board, #practice-board {
+#theme-preview, #study-board, #practice-board, #zone-board {
   display: grid;
   grid-template-rows: repeat(10, minmax(0, 1fr)) 14px;
   grid-template-columns: 14px repeat(10, minmax(0, 1fr));
   aspect-ratio: 1;
 }
-:is(#theme-preview, #study-board, #practice-board) span { display: grid; place-items: center; color: #c3ccdc; font-size: 10px; font-weight: 600 }
+:is(#theme-preview, #study-board, #practice-board, #zone-board) span { display: grid; place-items: center; color: #c3ccdc; font-size: 10px; font-weight: 600 }
 #theme-preview.no-coords span { visibility: hidden }
 #preview-move { font-size: 14px }
 #preview-move svg { width: 17px; height: 17px }
