@@ -552,12 +552,16 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #projection .zone-controls { margin-top: 16px }
 #projection-status { color: #ffda84; margin-top: 10px; min-height: 2.6em }
 #projection-board .route-start { position: relative; box-shadow: inset 0 0 0 3px #ffce39 }
-#projection-board button > .route-start {
+#projection-board .advance-source { position: relative; z-index: 1 }
+#projection-board .advance-source > .route-start, #projection-board button > .route-start {
   position: absolute;
   inset: 0;
   box-shadow: none;
   pointer-events: none;
 }
+#projection-board .advance-source > .route-start.advance { transform: rotate(-90deg) }
+#projection-board .vanishing::before { animation: ep-removal 240ms ease-out both }
+@keyframes ep-removal { to { opacity: 0 } }
 #projection-board .route-start.advance { transform: rotate(90deg) }
 #projection-board .route-start.advance::before {
   width: calc(100% * var(--distance));
@@ -1510,7 +1514,7 @@ button, .board-settings summary, .setup-group label { touch-action: manipulation
   z-index: 6;
   pointer-events: none;
 }
-.board .sliding::before, #theme-preview .sliding::before {
+.board .sliding::before, #theme-preview .sliding::before, #projection-board .sliding::before {
   animation: slide-piece var(--sd) cubic-bezier(.25, .55, .35, 1) both;
   z-index: 3;
   pointer-events: none;

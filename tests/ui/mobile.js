@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 6);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 5);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -508,6 +508,37 @@ async function test(browser) {
   assert.deepEqual(await pawnMoves(), [14]);
   assert.equal(await projection.locator(".projected").count(), 0);
   await tapPawnSquare(14);
+  await tap("#projection-next");
+  await tap('[data-topic="en-passant"]');
+  const intercept = async (from, to, victim) => {
+    await tapPawnSquare(from);
+    const destination = projection.locator('[data-square="' + to + '"].capture');
+    assert.equal(await destination.getAttribute("data-piece"), null);
+    await destination.tap();
+    await projection.locator('[data-square="' + victim + '"][data-piece]').waitFor({ state: "detached" });
+    assert.equal(await projection.locator('[data-square="' + to + '"]').getAttribute("data-piece"), "P");
+    assert.match(await feedback(), /En passant!/);
+  };
+  await tap("#projection-reset");
+  assert.equal(await projection.locator('[data-square="17"]').getAttribute("data-piece"), "p");
+  await tap("#ep-replay");
+  await intercept(36, 27, 37);
+  await tap("#projection-next");
+  await intercept(44, 33, 43);
+  await tap("#projection-next");
+  await intercept(33, 22, 42);
+  await tap("#ep-replay");
+  await intercept(43, 32, 42);
+  await tap("#projection-next");
+  await tapPawnSquare(44);
+  assert.equal(await projection.locator(".capture").count(), 1);
+  await tapPawnSquare(61);
+  await tapPawnSquare(51);
+  await tapPawnSquare(44);
+  assert.equal(await projection.locator(".capture").count(), 0);
+  assert.match(await feedback(), /expired/);
+  await tap("#projection-next");
+  await intercept(46, 37, 47);
   await tap("#projection-next");
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");

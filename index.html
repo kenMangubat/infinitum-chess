@@ -175,7 +175,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="4"/><path d="M7 11h10M9 11q0 5-4 7v3h14v-3q-4-2-4-7"/></svg>
       <span><strong>Pawn Rules</strong>Compare first moves, later advances and diagonal captures.</span>
     </button>
-    <button disabled>
+    <button data-open="projection" data-topic="en-passant">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 19 6m-8 0h8v8M5 5v2m0 4v2m8 7h2m4 0h2"/></svg>
       <span><strong>En Passant</strong>Intercept a pawn after a two- or three-square advance.</span>
     </button>
@@ -246,6 +246,7 @@
         <div class="zone-controls">
           <button id="projection-blocker">Remove blocker</button>
           <button id="wizard-compare" hidden>Try projection</button>
+          <button id="ep-replay" hidden>Replay advance</button>
           <button id="projection-reset">Reset position</button>
         </div>
         <h3 id="mechanic-summary">How projection works</h3>
