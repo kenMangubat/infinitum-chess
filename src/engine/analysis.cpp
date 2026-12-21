@@ -184,6 +184,7 @@ PawnScore structure(const Position& p, Key key) {
 // progress. Reward coordination and limiting the lone king's legal escapes.
 // The destination visitor includes escapes via vacant Infinitum squares.
 int conversion(const Position& p, int stronger) {
+    if (!hasKing(p, 0) || !hasKing(p, 1)) return 0;
     int defender = 1 - stronger;
     const auto& mask = p.occupied[defender];
     if (__builtin_popcountll(mask[0]) + __builtin_popcountll(mask[1]) != 1) return 0;
@@ -210,6 +211,8 @@ int conversion(const Position& p, int stronger) {
 struct EvalEntry { Key key; int score; };
 EvalEntry evaluations[1 << 16];
 int evaluate(const Position& p, const Base& b, int beta) {
+    if (!hasKing(p, 0)) return -win;
+    if (!hasKing(p, 1)) return win;
     EvalEntry& cached = evaluations[p.key & 65535];
     if (cached.key == p.key) return cached.score;
     int phase = b.phase < 32 ? b.phase : 32;
@@ -315,7 +318,7 @@ int evaluate(const Position& p, const Base& b, int beta) {
                         return;
                     }
                     if (!allowedVictim(k, victim, side)) return;
-                    if (victim != '.' && !pressure[victimAt]) {
+                    if (victim != '.' && kind(victim) != 'K' && !pressure[victimAt]) {
                         pressure[victimAt] = 1;
                         targets[attacked++] = victimAt;
                     }
@@ -388,7 +391,7 @@ int recapture(const Position& p, int target, int left) {
         int cost = value(k);
         if (cost >= cheapest || !allowedVictim(k, p.cells[target], p.side)) return false;
         Move reply = pack(a, target, promotes(k, target, p.side) ? 1 : 0, projected);
-        if (!legalAfter(play(p, reply))) return false;
+        if (kind(p.cells[target]) != 'K' && !legalAfter(play(p, reply))) return false;
         cheapest = cost;
         best = reply;
         return cost == value('P');
@@ -399,6 +402,7 @@ int recapture(const Position& p, int target, int left) {
     return gain > 0 ? gain : 0;
 }
 inline int priority(const Position& p, Move m, Move hashMove, Move counter, const Frame& f) {
+    if (kind(p.cells[capturedAt(m)]) == 'K') return 2000000;
     if (m == hashMove) return 1000000;
     if (tactical(p, m)) {
         int gain = value(p.cells[capturedAt(m)]) + (promotion(m) ? value(promotions[option(m)]) : 0);
@@ -442,6 +446,23 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
 #endif
     Frame& f = frames[ply];
     f.length = 0;
+    if (!hasKing(p, p.side)) return ply - win;
+    if (!hasKing(p, p.side ^ 1)) return win - ply;
+    // Under King-Capture rules, if the side to move can capture the opposing King
+    // right now (including with a pinned piece), that immediately wins the game.
+    if (ply > 0 && checked(p, p.side ^ 1)) {
+        if (ply == 1) {
+            generate<true>(p, f.moves);
+            for (int i = 0; i < f.moves.count; ++i) {
+                if (kind(p.cells[capturedAt(f.moves.list[i])]) == 'K') {
+                    f.pv[0] = f.moves.list[i];
+                    f.length = 1;
+                    break;
+                }
+            }
+        }
+        return win - ply - 1;
+    }
     int index = prior + ply;
     int occurrences = 1;
     for (int i = index - 2; i >= 0 && i >= index - p.quiet; i -= 2)
@@ -449,6 +470,19 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
     past[index] = p.key;
 
     bool isPv = beta > alpha + 1;
+    // Mate-distance pruning: an immediate King capture or mate-in-1 scores win - ply - 1.
+    int maxPossible = win - ply - 1;
+    if (ply > 0) {
+        if (beta > maxPossible) {
+            beta = maxPossible;
+            if (alpha >= beta) return beta;
+        }
+        int minPossible = ply - win;
+        if (alpha < minPossible) {
+            alpha = minPossible;
+            if (alpha >= beta) return alpha;
+        }
+    }
     Entry& entry = table[p.key & (slots - 1)];
     Move hint = !ply && preferred ? preferred : entry.key == p.key ? entry.best : 0;
     // Never reuse a score across different reversible histories or quiet counts.
@@ -466,9 +500,9 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
     // Avoid a second legality pass on full searches. A draw or stand-pat
     // cutoff still requires a legal move, otherwise mate/stalemate wins.
     if (horizon || result(p, true, check, occurrences) != ongoing) {
-        bool canMove = generate<false, true>(p, f.moves);
-        Result outcome = result(p, canMove, check, occurrences);
-        if (outcome != ongoing) return outcome == mate ? ply - win : 0;
+        bool canSurvive = hasSurvivalMove(p);
+        Result outcome = result(p, canSurvive, check, occurrences);
+        if (outcome != ongoing) return (outcome == mate || outcome == kingCaptured) ? ply - win : 0;
     }
     int originalAlpha = alpha, best = -infinity;
     int staticEval = -infinity;
@@ -476,7 +510,7 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
         best = (p.side ? -1 : 1) * evaluate(p, base, horizon ? infinity : beta);
         f.staticEval = best;
         if (horizon) return best;
-        if (best >= beta) return generate<false, true>(p, f.moves) ? best : 0;
+        if (best >= beta) return hasSurvivalMove(p) ? best : (check ? ply - win : 0);
         if (best > alpha) alpha = best;
     } else if (!check) {
         staticEval = (p.side ? -1 : 1) * evaluate(p, base, infinity);
@@ -548,8 +582,25 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
         bool isProj = (m >> 24) != 0;
         bool isCastle = castle(m);
 
+        // Capturing the opponent's King (even by a pinned piece) wins immediately.
+        if (kind(p.cells[capturedAt(m)]) == 'K') {
+            best = win - ply - 1;
+            bestMove = m;
+            f.pv[0] = m;
+            f.length = 1;
+            ++searched;
+            break;
+        }
+
         Position child = play(p, m);
-        if (!legalAfter(child)) continue;
+        if (checked(child, p.side)) {
+            // At interior plies, suicide moves are never survival moves; if no safe move
+            // exists, searched stays 0 so checkmate/stalemate is detected immediately.
+            if (ply > 0) continue;
+            // At root (e.g. GameReviewer single-move blunder probe), score exact loss to King capture.
+            int suicide = 2 - win;
+            if (suicide <= best) continue;
+        }
         bool givesCheck = checked(child, child.side);
         if (capturesOnly && losing && !promotion(m) && !isProj && !givesCheck) continue;
 
@@ -610,8 +661,8 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
         const Frame& reply = frames[ply + 1];
         f.length = reply.length + 1;
         for (int j = 0; j < reply.length; ++j) f.pv[1 + j] = reply.pv[j];
-        // A mate on this move is the best possible score at this ply.
-        if (score == win - ply - 1) break;
+        // An unavoidable King capture at the shortest possible distance is unbeatable at this ply.
+        if (score >= maxPossible) break;
         if (alpha >= beta) {
             if (depth > 0 && !isTac) {
                 if (m != f.killer[0]) { f.killer[1] = f.killer[0]; f.killer[0] = m; }
@@ -625,9 +676,11 @@ int search(const Position& p, const Base& base, int depth, int ply, int alpha, i
             break;
         }
     }
-    if (!searched && capturesOnly && !generate<false, true>(p, f.moves)) return 0;
-    if (!searched && !capturesOnly)
-        return result(p, false, check, occurrences) == mate ? ply - win : 0;
+    if (!searched && capturesOnly && !hasSurvivalMove(p)) return check ? ply - win : 0;
+    if (!searched && !capturesOnly) {
+        Result outcome = result(p, false, check, occurrences);
+        return (outcome == mate || outcome == kingCaptured) ? ply - win : 0;
+    }
     // A partial root (parallel search, MultiPV or bot probe) cannot supply a
     // bound for an unrestricted occurrence of the same position.
     if (!(ply == 0 && rootCount) &&

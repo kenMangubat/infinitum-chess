@@ -138,7 +138,7 @@ if ($wizards.svg.viewBox -ne '0 0 45 90' -or ($wizards.svg.use.fill -join ' ') -
 }
 Write-Output "Cburnett and Wizard artwork checks passed"
 
-$cues = 'capture', 'castle', 'check', 'checkmate', 'game_end', 'game_start', 'move_opponent', 'move_self', 'promote', 'stalemate'
+$cues = 'capture', 'castle', 'checkmate', 'game_end', 'game_start', 'move_opponent', 'move_self', 'promote', 'stalemate'
 foreach ($cue in $cues) {
     $wav = Join-Path $root "assets/sounds/$cue.wav"
     if (!(Test-Path -LiteralPath $wav)) { throw "Missing sound file assets/sounds/$cue.wav" }
@@ -150,13 +150,14 @@ foreach ($cue in $cues) {
     }
     if (!$ui.Contains('"' + $cue + '"')) { throw "Sound cue $cue is not wired in src/ui/dashboard.js" }
 }
-if ($ui -notmatch '(?s)function moveSound\(move, mover\).*Checkmate.*Stalemate.*game_end.*line\.inCheck.*move\.promotion.*move\.castle.*move\.capture.*move_opponent.*move_self' -or
+if ($ui -notmatch '(?s)function moveSound\(move, mover\).*King captured.*Stalemate.*game_end.*move\.promotion.*move\.castle.*move\.capture.*move_opponent.*move_self' -or
+    $ui.Contains('return "check"') -or $ui.Contains('classList.add("in-check")') -or
     !$ui.Contains('gameAudio.src = "assets/sounds/" + cue + ".wav"') -or
     !$ui.Contains('playSound("game_start")') -or
     !$ui.Contains('playSound("game_end")') -or
     !$ui.Contains('moveEffects.get(line.current)') -or
     !$ui.Contains('gameAudio.pause()')) {
-    throw "Board audio playback wiring or cue priority check failed"
+    throw "Board audio playback wiring or OTB no-check-warning check failed"
 }
 if ($ui -notmatch '(?s)function moveOptions\(from, to\).*move\.castle && move\.rookFrom === to' -or
     !$ui.Contains('if (move.castle) targets.add(move.rookFrom);')) {

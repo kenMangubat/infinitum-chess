@@ -204,9 +204,6 @@ class AnalysisLine {
     this.nodes.set(child.id, child);
     this.node = child;
     this.update();
-    if (this.inCheck) {
-      next.notation += next.result?.includes("Checkmate") ? "#" : "+";
-    }
     return true;
   }
 

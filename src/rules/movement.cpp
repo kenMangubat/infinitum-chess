@@ -22,7 +22,7 @@ int readPosition() {
 }
 int inCheck(int side) { return checked(current, side); }
 int adjudicate(int canMove, int check, int occurrences) {
-    return result(current, canMove, check, occurrences);
+    return result(current, canMove && hasSurvivalMove(current), check, occurrences);
 }
 int rookMove(int index) {
     auto c = castles[index];
@@ -30,13 +30,9 @@ int rookMove(int index) {
 }
 Move* output() { return buffer.list; }
 int legal() {
+    if (!hasSurvivalMove(current)) return 0;
     generate(current, buffer);
-    int count = 0;
-    for (int i = 0; i < buffer.count; ++i) {
-        Move m = buffer.list[i];
-        if (legalAfter(play(current, m))) buffer.list[count++] = m;
-    }
-    return count;
+    return buffer.count;
 }
 void advance(Move m) { current = play(current, m); }
 }

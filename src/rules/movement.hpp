@@ -6,6 +6,7 @@ using Byte = unsigned char;
 using Key = unsigned long long;
 using Move = unsigned;
 constexpr int squares = 100;
+constexpr Byte noKing = 255;
 constexpr int home[] = {92, 97, 2, 7};
 constexpr char promotions[] = " QRBN";
 struct Castle { int rook, kingTo, rookTo; };
@@ -73,6 +74,7 @@ inline Key state(const Position& p) {
 }
 inline void load(Position& p) {
     p.key = 0;
+    p.king[0] = p.king[1] = noKing;
     for (auto& side : p.occupied) side[0] = side[1] = 0;
     for (int i = 0; i < squares; ++i) {
         char ch = p.cells[i];
@@ -83,6 +85,7 @@ inline void load(Position& p) {
     }
     p.key ^= state(p);
 }
+inline bool hasKing(const Position& p, int side) { return p.king[side] < squares; }
 inline void put(Position& p, int square, char value) {
     char before = p.cells[square];
     Key bit = Key(1) << (square & 63);
@@ -103,19 +106,15 @@ inline bool canIntercept(const Position& p, int side, int b) {
     return distance == 10 || (distance == 20 && p.epSteps == 3);
 }
 
-// Only preserve an en passant right that changes the legal replies, including pins.
+// Only preserve an en passant right when an opposing pawn can actually intercept.
+// Under King-Capture rules, pinned pawns may still intercept legally.
 inline bool hasInterception(const Position& p) {
     int step = p.side ? 10 : -10;
     for (int n = 1; n < p.epSteps; ++n) {
         int b = p.epPawn + step * n;
         for (int d = 0; d < 2; ++d) {
             int a = next[b - step][d];
-            if (a < 0 || p.cells[a] != color('P', p.side)) continue;
-            Position test = p;
-            put(test, a, '.');
-            put(test, p.epPawn, '.');
-            put(test, b, color('P', p.side));
-            if (!checked(test, p.side)) return true;
+            if (a >= 0 && p.cells[a] == color('P', p.side)) return true;
         }
     }
     return false;
@@ -129,7 +128,9 @@ inline Position play(const Position& p, Move m) {
     q.key ^= state(p);
     put(q, a, '.');
     int victim = capturedAt(m);
+    char cap = p.cells[victim];
     if (victim != b) put(q, victim, '.');
+    if (kind(cap) == 'K') q.king[p.side ^ 1] = noKing;
     if (castle(m)) {
         const auto c = castles[option(m) - 5];
         int base = a - 5;
@@ -144,10 +145,10 @@ inline Position play(const Position& p, Move m) {
         q.king[p.side] = b;
         q.rights &= p.side ? 3 : 12;
     }
-    q.quiet = kind(piece) == 'P' || p.cells[victim] != '.' ? 0 : p.quiet + 1;
+    q.quiet = kind(piece) == 'P' || cap != '.' ? 0 : p.quiet + 1;
     q.side ^= 1;
     q.epPawn = q.epSteps = 0;
-    if (kind(piece) == 'P' && __builtin_abs(b - a) >= 20) {
+    if (kind(piece) == 'P' && __builtin_abs(b - a) >= 20 && hasKing(q, q.side)) {
         q.epPawn = b;
         q.epSteps = __builtin_abs(b - a) / 10;
         if (!hasInterception(q)) q.epPawn = q.epSteps = 0;
@@ -189,10 +190,12 @@ inline bool visitAttackers(const Position& p, int target, int enemy, Visit visit
 }
 
 inline bool checked(const Position& p, int side) {
-    return visitAttackers(p, p.king[side], side ^ 1, [](int, bool) { return true; });
+    return hasKing(p, side) && visitAttackers(p, p.king[side], side ^ 1, [](int, bool) { return true; });
 }
+// King-Capture victory: any piece (including King and pinned pieces) may capture the opposing King.
+// The Wizard remains immune to capture by the opposing King.
 inline bool allowedVictim(char k, char victim, int side) {
-    return !ours(victim, side) && kind(victim) != 'K' && !(k == 'K' && kind(victim) == 'W');
+    return !ours(victim, side) && !(k == 'K' && kind(victim) == 'W');
 }
 inline bool promotes(char k, int b, int side) {
     return k == 'P' && next[b][side ? 2 : 3] < 0;
@@ -227,8 +230,9 @@ inline void addCastles(const Position& p, Moves& moves) {
             }
         }
         if (!safe) continue;
-        // The shared legalAfter filter checks the final board including the rook relocation.
-        moves.add(pack(a, b, 5 + n));
+        // Castling safety: cannot castle out of, through, or into an attacked square.
+        Move m = pack(a, b, 5 + n);
+        if (!checked(play(p, m), p.side)) moves.add(m);
     }
 }
 
@@ -271,12 +275,43 @@ inline void destinations(const Position& p, int side, int a, char k, Add add) {
 }
 inline bool legalAfter(const Position& child) { return !checked(child, child.side ^ 1); }
 
-// The early exit mode is only used to establish the existence of a legal move.
+// True if the side to move has at least one move that either captures the
+// opposing King immediately (even with a pinned piece) or leaves its own King safe.
+inline bool hasSurvivalMove(const Position& p) {
+    if (!hasKing(p, 0) || !hasKing(p, 1)) return false;
+    if (checked(p, p.side ^ 1)) return true;
+    for (int word = 0; word < 2; ++word) {
+        Key occupied = p.occupied[p.side][word];
+        while (occupied) {
+            int a = word * 64 + __builtin_ctzll(occupied);
+            occupied &= occupied - 1;
+            char k = kind(p.cells[a]);
+            bool found = false;
+            destinations(p, p.side, a, k, [&](int b, bool projected, int victimAt) {
+                if (found) return;
+                char victim = p.cells[victimAt];
+                if (!allowedVictim(k, victim, p.side)) return;
+                int removed = victimAt == b ? -1 : victimAt;
+                Move m = pack(a, b, promotes(k, b, p.side) ? 1 : 0, projected, removed);
+                if (legalAfter(play(p, m))) found = true;
+            });
+            if (found) return true;
+        }
+    }
+    Moves castlesList;
+    castlesList.count = 0;
+    addCastles(p, castlesList);
+    return castlesList.count > 0;
+}
+
 // Normal generation preserves the diagram order used by the board.
-template<bool tacticalOnly = false, bool existenceOnly = false>
+// Once survival is confirmed, all pseudo-legal moves (minus unsafe castles) are legal,
+// allowing OTB missed checks, pinned-piece moves, and immediate King captures.
+template<bool tacticalOnly = false>
 inline bool generate(const Position& p, Moves& moves) {
     moves.count = 0;
-    if (!tacticalOnly && !existenceOnly) addCastles(p, moves);
+    if (!hasKing(p, 0) || !hasKing(p, 1)) return false;
+    if (!tacticalOnly) addCastles(p, moves);
     Byte seen[squares] = {};
     for (int word = 0; word < 2; ++word) {
         Key occupied = p.occupied[p.side][word];
@@ -297,28 +332,19 @@ inline bool generate(const Position& p, Moves& moves) {
                     for (int i = 1; i <= 4; ++i) moves.add(pack(a, b, i, projected, removed));
                 } else moves.add(pack(a, b, 0, projected, removed));
             });
-            if (existenceOnly) {
-                for (int i = 0; i < moves.count; ++i)
-                    if (legalAfter(play(p, moves.list[i]))) return true;
-                moves.count = 0;
-            }
         }
     }
-    if (existenceOnly) {
-        addCastles(p, moves);
-        for (int i = 0; i < moves.count; ++i)
-            if (legalAfter(play(p, moves.list[i]))) return true;
-    }
-    return false;
+    return moves.count > 0;
 }
 inline bool insufficient(const Position& p) {
     // A single Bishop or Knight can mate through a Magic Square.
     const auto& o = p.occupied;
     return __builtin_popcountll(o[0][0] | o[1][0]) + __builtin_popcountll(o[0][1] | o[1][1]) == 2;
 }
-enum Result { ongoing, mate, stalemate, material, repetition, fifty };
-inline Result result(const Position& p, bool canMove, bool inCheck, int occurrences) {
-    if (!canMove) return inCheck ? mate : stalemate;
+enum Result { ongoing, mate, kingCaptured, stalemate, material, repetition, fifty };
+inline Result result(const Position& p, bool canSurvive, bool inCheck, int occurrences) {
+    if (!hasKing(p, p.side)) return kingCaptured;
+    if (!canSurvive) return inCheck ? mate : stalemate;
     if (insufficient(p)) return material;
     if (occurrences >= 3) return repetition;
     if (p.quiet >= 100) return fifty;

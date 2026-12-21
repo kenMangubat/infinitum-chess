@@ -199,7 +199,7 @@ White advances toward rank 10 and Black toward rank 1. Every traversed square mu
 
 Later advances are one square. Captures go one square diagonally forward onto a physically occupied square (or en passant). Pawns occupy their actual square only and never project.
 
-After a two- or three-square opening advance, an adjacent pawn can immediately capture onto a crossed square one diagonal step forward. Remove the advancing pawn from its landing square. After c2–c5, Black can play d4×c3 or d5×c4 if the corresponding pawn is present and the move is safe. After c9–c6, White can play d7×c8 or d6×c7. Any intervening move ends the right.
+After a two- or three-square opening advance, an adjacent pawn can immediately capture onto a crossed square one diagonal step forward. Remove the advancing pawn from its landing square. After c2–c5, Black can play d4×c3 or d5×c4 if the corresponding pawn is present (including if pinned, under King-Capture rules). After c9–c6, White can play d7×c8 or d6×c7. Any intervening move ends the right.
 
 ## 9. Pawn Promotion
 
@@ -218,7 +218,14 @@ The 2005 article in section 13 describes five historical configurations. Kingsid
 
 ## 11. Winning Conditions
 
-The project uses checkmate. The side to move loses if its King is in check and it has no legal reply. Ignoring check, exposing a King or physically capturing a King is illegal.
+The project uses **Checkmate and OTB King-Capture victory**:
+
+- **Checkmate (`White wins · Checkmate` / `Black wins · Checkmate`):** The game ends immediately if the side to move is in check, cannot capture the opponent’s King right now, and has no move that leaves its own King safe.
+- **King Capture (`White wins · King captured` / `Black wins · King captured`):** As long as the side to move is not checkmated or stalemated, check is not enforced as a legal-move block — a player may ignore an attack on their King, move a pinned piece, or step their King onto an attacked square, and the opponent wins immediately by physically capturing the King.
+- **Pinned King Capture:** Even if a piece is pinned (or its own King is under attack with no escape), it may legally capture the opponent’s King and claim immediate victory.
+- The opposing King still **cannot** capture the Wizard.
+- Castling safety remains enforced: a King cannot castle out of, through, or into an attacked square.
+- No check highlight, check sound, or `+`/`#` check notation is shown in the UI (true OTB feel).
 
 ## 12. Draw Conditions
 
@@ -324,7 +331,7 @@ The [inventor's published patent abstract](https://patents.google.com/patent/PH1
 | Castling | Five historical configurations. | Two legal configurations with ordinary King moves still selectable. |
 | Pawns | Single pushes only, no first-move history or en passant. Promotion already matched. | Staggered initial strides, mirrored immediate interceptions, preserved promotion. |
 | Projection | Either color could gain extra origins on either cluster. | Only non-pawns on their own Magic Squares gain extra origins. |
-| Captures and checks | An attack on an empty Magic Square could capture or check a piece elsewhere in the cluster. | Only the occupied square counts for attacks on that piece. Kings still cannot capture Wizards. |
+| Captures and checks | An attack on an empty Magic Square could capture or check a piece elsewhere in the cluster. | Only the occupied square counts for attacks on that piece. Checkmate ends the game immediately when no safe move or King capture exists; otherwise OTB King-Capture applies (missed checks, pinned pieces, and pinned King captures are legal; Kings still cannot capture Wizards, and castling retains safety checks). No UI check highlights or check sounds. |
 | Draws | A single minor piece ended the game automatically. | Bare Kings only for insufficient material. |
 | History and engine | State keys omitted pawn rights. | Search, undo and replay preserve pawn rights and the square of a pawn removed en passant. |
 | Interface | A landing on an empty Magic Square could prompt for a victim. | Only promotion and a choice between a King move and castling need a move selector. |

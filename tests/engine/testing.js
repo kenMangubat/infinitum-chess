@@ -52,7 +52,7 @@ engine.cancel();
 workers[3].send({ code: workers[3].request.roots[0], done: true });
 assert.equal(replies, 1);
 
-// Engine consumes the centralized rules: Wizard King-immunity and Checkmate termination.
+// Engine consumes the centralized rules: Wizard King-immunity and King-Capture termination.
 const start = initialPosition();
 const cells = start.cells.replace(/[a-z]/gi, ".").split("");
 cells[95] = "K";
@@ -62,17 +62,44 @@ const immune = new AnalysisLine({ ...start, cells: cells.join("") });
 assert.equal(immune.inCheck, true);
 assert.ok(immune.legal.length && immune.legal.every(move => move.to !== 86));
 
+// Checkmate termination: no safe move and no King capture -> immediate Checkmate.
 const mateCells = start.cells.replace(/[a-z]/gi, ".").split("");
 mateCells[95] = "K";
 mateCells[2] = "k";
 mateCells[12] = "W";
 const mated = new AnalysisLine({ ...start, cells: mateCells.join(""), side: "Black" });
 assert.equal(mated.inCheck, true);
-assert.match(mated.current.result, /Checkmate/);
+assert.match(mated.current.result, /White wins · Checkmate/);
 assert.equal(mated.legal.length, 0);
 const priorWorkers = workers.length;
 engine.request(mated, receive);
 assert.equal(workers.length, priorWorkers);
+
+// King-Capture termination: once the King is physically captured, no legal moves remain and no worker spawns.
+const capCells = start.cells.replace(/[a-z]/gi, ".").split("");
+capCells[95] = "K";
+capCells[2] = "k";
+capCells[12] = "W";
+const capturedGame = new AnalysisLine({ ...start, cells: capCells.join(""), side: "White" });
+assert.ok(capturedGame.record(12, 2));
+assert.match(capturedGame.current.result, /White wins · King captured/);
+assert.equal(capturedGame.legal.length, 0);
+engine.request(capturedGame, receive);
+assert.equal(workers.length, priorWorkers);
+
+// Pinned piece capturing the opponent's King immediately wins (29999) for both bot and engine.
+const pinnedWin = (() => {
+  const b = start.cells.replace(/[a-z]/gi, ".").split("");
+  b[95] = "K"; b[25] = "r"; b[55] = "Q"; b[52] = "k"; // White Qf5 is pinned to Kf1 by Rf8, and can capture kc5
+  return new AnalysisLine({ ...start, cells: b.join(""), side: "White" });
+})();
+const pinChoice = searchBot(botRequest(pinnedWin, 1), () => {}, () => 0.005);
+assert.equal(pinChoice.score, 29999);
+const pinMove = pinnedWin.legal.find(m => core.encode(m) === pinChoice.code);
+assert.equal(pinMove.from, 55);
+assert.equal(pinMove.to, 52);
+assert.ok(pinnedWin.record(pinMove.from, pinMove.to));
+assert.match(pinnedWin.current.result, /White wins · King captured/);
 
 function botRequest(game, level) {
   return { ...searchPosition(game), profile: botProfiles[level], roots: game.legal.map(core.encode) };
@@ -190,12 +217,11 @@ function testTactics() {
     }
   }
   // Quiet setups that late-move reductions used to miss. Prove the solution
-  // by trying every defense and every mating reply through the board API.
+  // by trying every safe defense and every mating reply through the board API.
   const mates = pos => core.moves(pos).some(m => {
     const next = core.apply(pos, m);
     return core.api.inCheck(Number(next.side === "Black")) && core.api.legal() === 0;
   });
-  // The first three positions need a second move without the opponent's extra origins.
   for (const [king, wizard] of [[2,74], [10,48], [19,33], [20,48], [49,32], [70,48], [39,42], [50,39], [50,48]]) {
     for (const black of [false, true]) {
       const game = orient({95:"K", [king]:"k", [wizard]:"W"}, black);
@@ -203,7 +229,10 @@ function testTactics() {
       const solutions = game.legal.filter(m => {
         const after = core.apply(game.current, m);
         const replies = core.moves(after);
-        return replies.length && replies.every(r => mates(core.apply(after, r)));
+        return replies.length && replies.every(r => {
+          const next = core.apply(after, r);
+          return core.moves(next).some(c => c.capture && c.capture.toUpperCase() === "K") || mates(next);
+        });
       });
       assert.equal(solutions.length, 1);
       const { api } = prepareSearch(searchPosition(game));
@@ -437,7 +466,7 @@ async function testAnalysis() {
   search.cancel();
   workers.at(-1).send(messages[0]);
   assert.equal(reports.length, 7);
-  search.request(mated, report);
+  search.request(capturedGame, report);
   assert.equal(search.pool.length, 0);
 
   for (const position of [new AnalysisLine(), opening]) {
@@ -469,7 +498,7 @@ async function testAnalysis() {
   assert.equal(timed.length, 2);
   console.log("Multi-line ranking, parallel workers and time limit passed");
 
-  // Wizard can force mate in one. Mirror the diagram to check score sign.
+  // Wizard delivers immediate Checkmate (29999) when no safe move or King capture exists.
   for (const side of ["White", "Black"]) {
     const board = start.cells.replace(/[a-z]/gi, ".").split("");
     board[95] = "K"; board[2] = "k"; board[23] = "W";
@@ -485,10 +514,9 @@ async function testAnalysis() {
     assert.equal(solved.length, 17);
     assert.ok(solved.every(r => r.score === (side === "White" ? 29999 : -29999)));
     const data = solved.at(-1);
-    assert.match(data.continuation[0], /#$/);
     const move = puzzle.legal.find(m => core.encode(m) === data.best);
     assert.ok(move && puzzle.record(move.from, move.to));
-    assert.match(puzzle.current.result, /Checkmate/);
+    assert.match(puzzle.current.result, /wins · Checkmate/);
   }
 
   // The losing side can use its own branch history to force a draw.
@@ -589,9 +617,8 @@ async function testGameReview() {
   assert.equal(reviewResult.summary.White.blunder, 1);
   assert.equal(reviewResult.summary.Black.best, 1);
 
-  // Forced single-legal-move check evasion must be tagged "forced" and not inflate Best counts.
-  // Black King on c10 (2) is checked by Re10 (4); Rb8 (21) covers b9 and Rd8 (23) covers d9, leaving only c9 (12).
-  const forcedGame = puzzle({ 95: "K", 2: "k", 4: "R", 21: "R", 23: "R" }, "Black");
+  // Single-legal-move forced position (boxed King with only 1 escape) is tagged "forced" and does not inflate Best counts.
+  const forcedGame = puzzle({ 95: "K", 80: "k", 70: "p", 81: "p" }, "Black"); // Black ka2 surrounded by pa3, pb2; only b3 (71) is legal
   assert.equal(forcedGame.legal.length, 1);
   const only = forcedGame.legal[0];
   assert.ok(forcedGame.record(only.from, only.to));

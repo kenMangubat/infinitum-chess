@@ -15,8 +15,7 @@ assert.equal([...diagram].filter(p => /[a-z]/i.test(p)).length, 30);
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("#", ".") }));
 assert.throws(() => new AnalysisLine({ ...initialPosition(), cells: diagram.replace("k", ".") }));
 
-// Attacks on empty cluster squares no longer exclude a King on a different square.
-// At depth three this restores 8 lines with Wizards and 16 without.
+// Pure King-Capture perft(1..3) from starting position (all pseudo-legal replies allowed; castling retains safety).
 function perft(position, depth) {
   const moves = legalMoves(position);
   if (depth === 1) return moves.length;
@@ -31,7 +30,7 @@ for (const first of ["White", "Black"]) {
     assert.equal(start.cells[at("e9")], ".");
     assert.equal([...start.cells].filter(p => /[A-Z]/i.test(p)).length, wizards ? 30 : 28);
     assert.deepEqual([1, 2, 3].map(depth => perft(start, depth)),
-      wizards ? [41, 1677, 76193] : [33, 1087, 39425]);
+      wizards ? [41, 1681, 76695] : [33, 1089, 39623]);
   }
 }
 for (let i = 0; i < 100; ++i) {
@@ -104,19 +103,57 @@ assert.ok(!has(game, "a2", "a1") && !has(game, "a2", "j3") && !has(game, "j8", "
 assert.ok(has(game, "j8", "h9") && !has(game, "j8", "i10"));
 assert.ok(has(game, "e5", "h8") && !has(game, "e5", "c7"));
 
-// Wizard King-immunity, check delivery (direct + Infinitum-projected), and check legality.
+// Wizard King-immunity, King-Capture victory (ignoring check, stepping into attack, pinned piece taking King).
 game = fixture({ e2: "w", d2: "R" });
 assert.equal(game.inCheck, true);
-assert.ok(!has(game, "f1", "e2")); // King cannot capture Wizard
-assert.ok(has(game, "d2", "e2"));  // Rook can capture Wizard to resolve check
+assert.ok(!has(game, "f1", "e2")); // King still cannot capture Wizard
+assert.ok(has(game, "d2", "e2"));  // Rook can capture Wizard
 assert.ok(has(game, "f1", "g1"));  // Black Wizard cannot project from White's Magic Square e2
 assert.match(fixture({ f10: ".", c10: "k", d8: "W" }).current.result || "", /^$/);
+
+// Ignoring projected check is legal; opponent then captures the King to win immediately.
 game = fixture({ e8: "w", a3: "R", a5: "R" });
-assert.equal(game.inCheck, true);  // Projected check via empty f8 along f-file
-assert.ok(!has(game, "a3", "a4")); // Cannot ignore check
-assert.ok(has(game, "a5", "f5"));  // Blocking the projected check is legal
-assert.ok(!has(fixture({ e9: "r" }), "f1", "e1")); // King cannot walk into check
-assert.ok(!has(fixture({ f8: "r", f3: "R" }), "f3", "a3")); // Pinned rook cannot expose King
+assert.equal(game.inCheck, true);  // Projected attack via empty f8 along f-file
+assert.ok(has(game, "a3", "a4"));  // Ignoring check is legal under King-Capture
+assert.ok(has(game, "a5", "f5"));  // Blocking is also legal
+play(game, "a3", "a4");            // White misses the threat
+assert.ok(has(game, "e8", "f1"));  // Black Wizard can capture White's King via empty f8
+play(game, "e8", "f1");
+assert.equal(game.current.notation, "Wxf1");
+assert.match(game.current.result, /Black wins · King captured/);
+assert.equal(game.legal.length, 0);
+
+// King may step onto an attacked square or adjacent to the opposing King and be captured.
+assert.ok(has(fixture({ e9: "r" }), "f1", "e1"));
+game = fixture({ f1: ".", f10: ".", e5: "K", e7: "k", a5: "P" });
+play(game, "e5", "e6");            // Adjacent to Black King
+play(game, "e7", "e6");            // Black King captures White King
+assert.equal(game.current.notation, "Kxe6");
+assert.match(game.current.result, /Black wins · King captured/);
+
+// Pinned piece may legally move and may capture the opposing King to claim immediate victory
+// (even if its own King is attacked with no other escape, it is NOT checkmate).
+assert.ok(has(fixture({ f8: "r", f3: "R" }), "f3", "a3"));
+game = fixture({ f8: "r", f5: "Q", f10: ".", c5: "k" }); // White Queen on f5 is pinned to Kf1 by Rf8
+assert.ok(has(game, "f5", "c5"));
+play(game, "f5", "c5");
+assert.equal(game.current.notation, "Qxc5");
+assert.match(game.current.result, /White wins · King captured/);
+assert.equal(game.legal.length, 0);
+
+// Even when White's King on c1 is surrounded and attacked by Re1, White's pinned/unpinned piece taking Black's King avoids checkmate and wins.
+game = fixture({ f1: ".", c1: "K", e1: "r", d2: "r", c3: "r", b2: "r", f10: ".", a5: "k", a2: "R" });
+assert.equal(game.current.result, undefined);
+play(game, "a2", "a5");
+assert.match(game.current.result, /White wins · King captured/);
+
+// Exact reported game: 1. e5 Ne8 2. Ne2 Qe9 3. O-O O-O-O 4. Wa8 Ba6 5. Wc10 is immediate Checkmate.
+game = new AnalysisLine();
+for (const m of [["e4","e5"], ["d10","e8"], ["g1","e2"], ["e10","e9"],
+  ["f1","g1","K2"], ["f10","d10","Q3"], ["f2","a8"], ["d9","a6"], ["a8","c10"]]) play(game, ...m);
+assert.equal(game.current.notation, "Wc10");
+assert.match(game.current.result, /White wins · Checkmate/);
+assert.equal(game.legal.length, 0);
 
 // Only the owning side's non-pawns project in their own cluster. Physical occupancy blocks, no chaining.
 game = fixture({ f2: "R" });
@@ -258,10 +295,12 @@ for (const white of [true,false]) {
   }
 }
 game = fixture({ c2:"P", d5:"p", d1:"R", f10:".", d10:"k" });
-play(game, "c2", "c5"); // d5 is pinned, so no legal interception is retained.
-assert.equal(game.current.epSteps, 0);
-assert.ok(!has(game, "d5", "c4"));
-assert.throws(() => new AnalysisLine({...game.current, epPawn:at("c5"), epSteps:3}));
+play(game, "c2", "c5"); // Under King-Capture, even a pinned pawn retains legal en passant interception.
+assert.equal(game.current.epSteps, 3);
+assert.ok(has(game, "d5", "c4"));
+play(game, "d5", "c4");
+assert.equal(game.current.cells[at("c5")], ".");
+assert.ok(has(game, "d1", "d10")); // White Rook can then capture the exposed Black King.
 
 // Center pawns, diagonal captures and final playable squares (never Wizard).
 game = fixture({ e4: "P", f5: "p" });
@@ -290,7 +329,7 @@ for (const rank of [1, 10]) {
   const side = white ? "White" : "Black";
   const rook = white ? "R" : "r";
   const king = white ? "K" : "k";
-  for (const [id, k, r, count, notation] of [["K2", "g", "f", 2, "O-O+"], ["Q3", "d", "e", 1, "O-O-O"]]) {
+  for (const [id, k, r, count, notation] of [["K2", "g", "f", 2, "O-O"], ["Q3", "d", "e", 1, "O-O-O"]]) {
     game = fixture({ ["c" + rank]: rook, ["h" + rank]: rook }, side);
     assert.deepEqual(game.legal.filter(m => m.castle).map(m => m.castle), ["K2", "Q3"]);
     assert.equal(game.choices(at("f" + rank), at(k + rank)).length, count);
@@ -327,8 +366,8 @@ for (const source of ["h", "f"]) {
 
 // Checkmate (Wizard immunity + Infinitum-projected checkmate), Stalemate, Insufficient material, Repetition, 50-move, Agreement.
 game = fixture({ f10: ".", c10: "k", d8: "W" });
-play(game, "d8", "c9");
-assert.equal(game.current.notation, "Wc9#");
+play(game, "d8", "c9"); // No OTB "+"/"#" check suffix, and immediate Checkmate
+assert.equal(game.current.notation, "Wc9");
 assert.equal(game.inCheck, true);
 assert.match(game.current.result, /White wins · Checkmate/);
 assert.equal(game.legal.length, 0);
@@ -337,17 +376,18 @@ game = fixture({ f10: ".", e10: "k", f2: "R", d8: "R", f8: "R" }, "Black");
 assert.equal(game.inCheck, true);
 assert.match(game.current.result, /White wins · Checkmate/);
 
-// White's Queen on e9 covers the escapes but cannot check c10 from Black's e8.
+// Stalemate: not in check and zero safe or King-capturing moves exist.
 game = fixture({ f10: ".", c10: "k", e9: "Q" }, "Black");
 assert.equal(game.inCheck, false);
 assert.match(game.current.result, /Draw · Stalemate/);
-game = fixture({ f10: ".", a9: "k", c8: "Q" }, "Black");
+game = fixture({ f10: ".", a2: "k", a3: "p", b3: "p", b2: "p" }, "Black");
 assert.equal(game.inCheck, false);
 assert.match(game.current.result, /Draw · Stalemate/);
+assert.equal(game.legal.length, 0);
 
 assert.match(fixture({}).current.result, /Insufficient material/);
 for (const [piece, source, king] of [["B","d1","b3"], ["N","g1","a2"]]) {
-  // The minor piece checks via its own Magic Square (e2/e3/f3) and covers the remaining escapes.
+  // Single minor piece checks via its own Magic Square and covers every escape -> Checkmate.
   game = fixture({ f1:".", f10:".", c1:"k", [king]:"K", [source]:piece });
   assert.ok(!game.current.result);
   play(game, source, "e2");
@@ -461,28 +501,26 @@ assert.equal(premoveOptions(zonePos, at("f1"), at("g1"), [], "White").length, 2)
 assert.equal(premoveOptions(zonePos, at("f1"), at("h1"), [], "White")[0].castle, "K2");
 assert.equal(premoveOptions(zonePos, at("f1"), at("d1"), [], "White")[0].castle, "Q3");
 
-// Legal premove executes; check, capture, pin, or Wizard immunity stops the premove immediately.
+// Legal premove executes; captured piece, Wizard immunity, or ended game stops the premove.
 game = new AnalysisLine();
 play(game, "e4", "e5");
 play(game, "f7", "f6");
 const legalPre = resolvePremove(game.legal, { from: at("g1"), to: at("f3"), choice: "" });
 assert.ok(legalPre && legalPre.from === at("g1") && legalPre.to === at("f3"));
 
-// Bot checks King -> unrelated premove must fail and stop queue.
+// Under King-Capture, unrelated premove while attacked is legal (OTB risk!), while King capture ends the game and stops premoves.
 game = fixture({ a5: "R", f8: "r" }, "White");
-assert.equal(game.inCheck, true);
-assert.equal(resolvePremove(game.legal, { from: at("a5"), to: at("a6"), choice: "" }), null);
+assert.ok(resolvePremove(game.legal, { from: at("a5"), to: at("a6"), choice: "" }));
+play(game, "a5", "a6");
+play(game, "f8", "f1");
+assert.equal(resolvePremove(game.legal, { from: at("a6"), to: at("a7"), choice: "" }), null);
 
 // Bot captures premoved piece -> premove from that square must fail and stop queue.
 game = fixture({ a5: "r", d5: "R" }, "White"); // White's piece on a5 was replaced by Black rook
 assert.equal(resolvePremove(game.legal, { from: at("a5"), to: at("a6"), choice: "" }), null);
 
-// Bot pins premoved piece -> moving off the pin line must fail and stop queue.
-game = fixture({ f3: "R", f8: "r" }, "White");
-assert.equal(resolvePremove(game.legal, { from: at("f3"), to: at("a3"), choice: "" }), null);
-
 // Wizard King-immunity -> King premove onto opposing Wizard must fail.
 game = fixture({ e2: "w", a5: "R" }, "White");
 assert.equal(resolvePremove(game.legal, { from: at("f1"), to: at("e2"), choice: "" }), null);
 
-console.log("Centralized Chess Infinitum movement, Wizard, zone, castling, promotion, checkmate, draw, tree, and premove checks passed");
+console.log("Centralized Chess Infinitum movement, King-Capture, Wizard, zone, castling, promotion, draw, tree, and premove checks passed");

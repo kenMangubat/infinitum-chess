@@ -89,8 +89,8 @@ function applyMove(pos, move) {
 function positionResult(pos, canMove, check, occurrences) {
   core.load(pos);
   const outcome = core.api.adjudicate(canMove, check, occurrences);
-  return [null, opposite(pos.side) + " wins · Checkmate", "Draw · Stalemate",
-    "Draw · Insufficient material", "Draw · Threefold repetition", "Draw · Fifty moves"][outcome];
+  return [null, opposite(pos.side) + " wins · Checkmate", opposite(pos.side) + " wins · King captured",
+    "Draw · Stalemate", "Draw · Insufficient material", "Draw · Threefold repetition", "Draw · Fifty moves"][outcome];
 }
 
 // Premove candidate geometry and queue validation share board/zone/castling rules.

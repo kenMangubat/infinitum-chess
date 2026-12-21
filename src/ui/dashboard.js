@@ -151,10 +151,9 @@ function playSound(cue) {
 
 function moveSound(move, mover) {
   const result = line.current.result;
-  if (result?.includes("Checkmate")) return "checkmate";
+  if (result?.includes("Checkmate") || result?.includes("King captured")) return "checkmate";
   if (result?.includes("Stalemate")) return "stalemate";
   if (result) return "game_end";
-  if (line.inCheck) return "check";
   if (move.promotion) return "promote";
   if (move.castle) return "castle";
   if (move.capture) return "capture";
@@ -594,10 +593,6 @@ function renderTile(x, y, { position, options, cells = position.cells, movable, 
   if (premoveSquares.has(index)) tile.classList.add("premove-queued");
   if (premoveNext && (index === premoveNext.from || index === premoveNext.to)) tile.classList.add("premove-next");
   if (premoveCancelFlash.has(index)) tile.classList.add("premove-cancel");
-  if (line.inCheck &&
-      ((line.side === "White" && piece === "K") || (line.side === "Black" && piece === "k"))) {
-    tile.classList.add("in-check");
-  }
   if (editable) {
     tile.dataset.index = index;
     if (movable.has(index)) tile.classList.add("movable");
@@ -1636,6 +1631,7 @@ function formatResultReason(reason) {
     "draw agreed": "By Agreement",
     "time out": "By Timeout",
     "timeout": "By Timeout",
+    "king captured": "By King Capture",
     "checkmate": "By Checkmate",
     "stalemate": "By Stalemate",
     "threefold repetition": "By Repetition",

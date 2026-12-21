@@ -70,8 +70,8 @@ function analyzePosition(job, state) {
         if (!move) throw new Error("Invalid continuation");
         const notation = moveNotation(move, legal);
         pos = apply(pos, move);
-        const check = api.inCheck(Number(pos.side === "Black"));
-        continuation.push(notation + (check ? (api.legal() ? "+" : "#") : ""));
+        continuation.push(notation);
+        if (!pos.cells.includes("K") || !pos.cells.includes("k")) break;
       }
       variations.push({ score: score ? sign * score : 0, best, reply: codes[1], continuation });
       remaining.splice(remaining.indexOf(best), 1);
@@ -254,6 +254,7 @@ function reviewPieceValue(piece) {
     case "R": return 525;
     case "Q": return 925;
     case "W": return 1025;
+    case "K": return 20000;
     default: return 0;
   }
 }
@@ -479,11 +480,7 @@ function reviewWorkerMain(job) {
     let bestNotation = "";
     if (best && best !== playedCode) {
       const bestMove = legal.find(m => encode(m) === best);
-      if (bestMove) {
-        const afterBest = apply(pos, bestMove);
-        const check = api.inCheck(Number(afterBest.side === "Black"));
-        bestNotation = moveNotation(bestMove, legal) + (check ? (api.legal() ? "+" : "#") : "");
-      }
+      if (bestMove) bestNotation = moveNotation(bestMove, legal);
     }
     reports.push({
       bestScore, playedScore, best, bestNotation, depth, onlyMove: false, sign,
