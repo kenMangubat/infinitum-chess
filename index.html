@@ -163,7 +163,7 @@
       <svg aria-hidden="true"><use href="#board-icon"/></svg>
       <span><strong>Infinitum Squares</strong>Find the four squares in each side’s zone.</span>
     </button>
-    <button disabled>
+    <button data-open="projection">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 8V3h5M3 3l5 5m8 0 5-5m-5 0h5v5M3 16v5h5m-5 0 5-5m8 0 5 5m0-5v5h-5"/></svg>
       <span><strong>Projection Mechanics</strong>See how empty squares extend a piece’s reach and blockers limit it.</span>
     </button>
@@ -228,7 +228,33 @@
         <p>Occupied squares cannot serve as extra starting points. To capture a piece in a zone, reach the square it actually occupies.</p>
       </div>
     </div>
-    <div class="piece-navigation"><button disabled>Next · Projection Mechanics<svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+    <div class="piece-navigation"><button data-open="projection">Next · Projection Mechanics<svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+  </dialog>
+  <dialog id="projection" aria-labelledby="projection-title">
+    <div class="row"><h2 id="projection-title">Projection Mechanics</h2></div>
+    <div class="lesson-content">
+      <figure>
+        <div id="projection-board" class="theme-preview" role="group" aria-label="White Rook exercise"></div>
+        <figcaption>
+          <div class="practice-key"><span>Move</span><span>Capture</span><span>Projection</span></div>
+          <div id="projection-status" role="status"></div>
+        </figcaption>
+      </figure>
+      <div>
+        <h3 id="projection-step"></h3>
+        <p id="projection-hint"></p>
+        <div class="zone-controls">
+          <button id="projection-blocker">Remove blocker</button>
+          <button id="projection-reset">Reset position</button>
+        </div>
+        <h3>How projection works</h3>
+        <p>In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.</p>
+      </div>
+    </div>
+    <div class="piece-navigation">
+      <button id="projection-previous"><svg aria-hidden="true"><use href="#back"/></svg><span>Previous</span></button>
+      <button id="projection-next"><span>Next</span><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+    </div>
   </dialog>
   <dialog id="introduction" aria-labelledby="introduction-title">
     <div class="row">

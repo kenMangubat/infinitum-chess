@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 9);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 8);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -400,6 +400,43 @@ async function test(browser) {
   }
   await tap('[data-zone="both"]');
   assert.equal(await zoneBoard.locator("[data-piece]").count(), 0);
+  await tap('#zones [data-open="projection"]');
+  await page.waitForSelector("#zone-board:empty", { state: "attached" });
+  const projection = page.locator("#projection-board");
+  const revealRook = () => tap('#projection-board button[data-piece="R"]');
+  await revealRook();
+  assert.equal(await projection.locator('[data-square="74"].route-start').count(), 1);
+  assert.equal(await projection.locator('[data-square="71"].projected').count(), 1);
+  const guide = await projection.locator(".route-start").evaluate(tile => {
+    const arrow = getComputedStyle(tile, "::before");
+    return [arrow.clipPath.startsWith("polygon("), arrow.pointerEvents];
+  });
+  assert.deepEqual(guide, [true, "none"]);
+  for (const knight of ["N", "n"]) {
+    await tap("#projection-next");
+    await revealRook();
+    assert.equal(await projection.locator('[data-square="84"]').getAttribute("data-piece"), knight);
+    assert.equal(await projection.locator(".capture").count(), knight === "n" ? 1 : 0);
+    assert.equal(await projection.locator('[data-square="81"].target').count(), 0);
+    await tap("#projection-blocker");
+    assert.equal(await projection.locator('[data-square="81"].projected').count(), 1);
+    await tap("#projection-blocker");
+    assert.equal(await projection.locator(".route-start").count(), 0);
+  }
+  await tap("#projection-next");
+  await revealRook();
+  await tap("#projection-board .projected.capture");
+  assert.equal(await projection.locator('[data-square="71"]').getAttribute("data-piece"), "R");
+  await tap("#projection-reset");
+  assert.equal(await projection.locator('[data-square="71"]').getAttribute("data-piece"), "p");
+  await tap("#projection-next");
+  await revealRook();
+  assert.equal(await projection.locator('[data-square="41"].target').count(), 0);
+  await tap('#projection-board [data-square="71"]');
+  assert.equal(await projection.locator("button").count(), 0);
+  await tap("#projection-next");
+  await tap('#mechanics [data-open="projection"]');
+  await tap("#projection-previous");
   await tap("#zones .row button");
   await page.waitForSelector("#zone-board:empty", { state: "attached" });
   await topics.last().scrollIntoViewIfNeeded();

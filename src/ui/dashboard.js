@@ -2090,6 +2090,98 @@ function openZoneLesson() {
   dialog.scrollTop = 0;
 }
 
+function openProjectionLesson() {
+  const dialog = document.querySelector("#projection");
+  const surface = dialog.querySelector("#projection-board");
+  const status = dialog.querySelector("#projection-status");
+  const blocker = dialog.querySelector("#projection-blocker");
+  const previous = dialog.querySelector("#projection-previous");
+  const next = dialog.querySelector("#projection-next");
+  const steps = [
+    { name: "Empty squares", hint: "From f2, the Rook can also use e2, e3 and f3. Try reaching b3 from the empty e3 square." },
+    { name: "Friendly blocker", blocker: "N", hint: "A White Knight on e2 blocks the route to b2. Remove it and watch the gold dots change." },
+    { name: "Enemy blocker", blocker: "n", hint: "A Black Knight on e2 also blocks the route to b2. You can capture the Knight, but you cannot move through it." },
+    { name: "Projected capture", capture: true, hint: "Use the empty e3 square to capture the Black pawn on b3. Select the Rook, then the red circle." },
+    { name: "No chain projection", hint: "The Rook can reach b3 from e3, but it cannot turn there and continue to b6 in the same move. Try landing on b3." }
+  ];
+  let current = 0, blocked = false;
+
+  function draw(reveal = false) {
+    const step = steps[current];
+    const rook = step.blocker ? "f3" : "f2";
+    const origin = step.blocker ? "e2" : "e3";
+    const goal = step.blocker ? "b2" : "b3";
+    const from = squareIndex(rook);
+    const cells = diagram.replace(/[a-z]/gi, ".").split("");
+    cells[squareIndex("h1")] = "K";
+    cells[squareIndex("h10")] = "k";
+    cells[from] = "R";
+    if (blocked) cells[squareIndex(origin)] = step.blocker;
+    if (step.capture) cells[squareIndex(goal)] = "p";
+    const position = { ...initialPosition(), cells: cells.join(""), rookRights: [] };
+    const targets = new Map();
+    if (reveal) {
+      for (const move of legalMoves(position)) {
+        if (move.from === from) targets.set(move.to, [move]);
+      }
+    }
+    renderGrid(surface, false, { position, options: {}, revealFrom: from, practice: { from, targets } });
+    const tile = index => surface.querySelector('[data-square="' + index + '"]');
+    const toggle = tile(from);
+    toggle.setAttribute("aria-label", "White Rook on " + rook);
+    toggle.setAttribute("aria-pressed", reveal);
+    toggle.onclick = () => draw(!reveal);
+    blocker.hidden = !step.blocker;
+    blocker.textContent = blocked ? "Remove blocker" : "Add blocker";
+    status.textContent = "Select the White Rook on " + rook + " to see its moves.";
+    if (!reveal) return;
+    // Each diagram illustrates a single horizontal route from the e-file to the b-file.
+    if (targets.get(squareIndex(goal))?.[0].virtual) {
+      tile(squareIndex(origin)).classList.add("route-start");
+      status.textContent = "Follow the arrow from " + origin + " to " + goal + ".";
+    } else {
+      status.textContent = "The Knight blocks e2. Remove it to open the route to b2.";
+    }
+    for (const [index, [move]] of targets) {
+      tile(index).onclick = () => {
+        renderGrid(surface, false, { position: applyMove(position, move), options: { lastMove: true } });
+        const action = move.virtual ? "Projected " : "Ordinary ";
+        status.textContent = action + (move.capture ? "capture on " : "move to ") + squareName(index) +
+          (index === squareIndex(goal) ? ". Well done!" : ". Reset to try the example again.");
+      };
+    }
+  }
+
+  function show(index) {
+    current = index;
+    const step = steps[index];
+    blocked = Boolean(step.blocker);
+    dialog.querySelector("#projection-step").textContent = (index + 1) + " / " + steps.length + " · " + step.name;
+    dialog.querySelector("#projection-hint").textContent = step.hint;
+    previous.querySelector("span").textContent = index ? "Previous" : "Infinitum Squares";
+    next.querySelector("span").textContent = index === steps.length - 1 ? "Finish" : "Next";
+    draw();
+    dialog.scrollTop = 0;
+  }
+  previous.onclick = () => {
+    if (current) return show(current - 1);
+    dialog.close();
+    openZoneLesson();
+  };
+  next.onclick = () => current === steps.length - 1 ? dialog.close() : show(current + 1);
+  blocker.onclick = () => {
+    blocked = !blocked;
+    draw(true);
+    dialog.scrollTop = 0;
+  };
+  dialog.querySelector("#projection-reset").onclick = () => show(current);
+  dialog.onclose = () => surface.replaceChildren();
+  applyBoardTheme(surface, prefs.theme);
+  show(0);
+  dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
 function openPieceLesson() {
   const dialog = document.querySelector("#pieces");
   const surface = dialog.querySelector("#practice-board");
@@ -2217,6 +2309,10 @@ for (const button of document.querySelectorAll("[data-open]")) {
     if (target === "settings") return openSettings();
     if (target === "pieces") return openPieceLesson();
     if (target === "zones") return openZoneLesson();
+    if (target === "projection") {
+      document.querySelector("#zones").close();
+      return openProjectionLesson();
+    }
     if (target === "introduction") {
       applyBoardTheme(studyBoard, prefs.theme);
       renderGrid(studyBoard, false, { position: initialPosition({ wizards: true }), options: prefs });
