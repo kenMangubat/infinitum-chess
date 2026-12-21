@@ -98,7 +98,7 @@ main::before {
   background: linear-gradient(rgba(16, 15, 13, 0.52), transparent 24%, transparent 56%, rgba(16, 15, 13, 0.72));
 }
 .modes {
-  width: clamp(290px, 30vw, 390px);
+  width: clamp(290px, 24vw, 330px);
   padding: 6px;
   background: rgba(30, 28, 25, 0.9);
   border: 1px solid rgba(229, 184, 75, 0.36);
@@ -1820,7 +1820,7 @@ body:has(#preview.analysis[open]) { overflow: hidden }
 }
 @media (max-width: 760px) {
   .brand { width: min(42vw, 20dvh, 180px) }
-  .modes { width: min(100%, 390px); align-self: center }
+  .modes { width: min(100%, 290px); align-self: center }
   main::before { background: linear-gradient(rgba(16, 15, 13, 0.66), transparent 22%, transparent 45%, rgba(16, 15, 13, 0.88)) }
 }
 @media (max-width: 760px) and (orientation: portrait) {
