@@ -6,7 +6,7 @@ function createCore(module, diagram, zones, progress = () => {}) {
   const api = new WebAssembly.Instance(module, { env: { progress } }).exports;
   const packet = new Uint8Array(api.memory.buffer, api.input(), 108);
   const homes = [92, 97, 2, 7];
-  const options = ["", "Q", "R", "B", "N", "K2", "Q3"];
+  const options = ["", "Q", "R", "B", "N", "K2", "Q2", "Q3"];
   for (let i = 0; i < 100; ++i) packet[i] = diagram.charCodeAt(i);
   packet.set(zones, 100);
   api.setupBoard();
@@ -102,7 +102,8 @@ const premoveDirs = {
 };
 const premoveCastles = [
   { option: "K2", rook: 7, kingTo: 6, rookTo: 5 },
-  { option: "Q3", rook: 2, kingTo: 3, rookTo: 4 }
+  { option: "Q2", rook: 2, kingTo: 3, rookTo: 4 },
+  { option: "Q3", rook: 2, kingTo: 4, rookTo: 5 }
 ];
 const premovePawnBits = (() => {
   const bits = new Uint8Array(100);
@@ -245,7 +246,7 @@ function resolvePremove(legal, premove) {
     m.from === premove.from && m.to === premove.to && (m.castle || m.promotion || "") === choice
   );
   if (exact) return exact;
-  if (choice === "K2" || choice === "Q3") {
+  if (choice === "K2" || choice === "Q2" || choice === "Q3") {
     return legal.find(m => m.from === premove.from && m.castle === choice) || null;
   }
   return null;

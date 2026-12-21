@@ -207,14 +207,15 @@ Promote on the last playable square of the destination file, including after a c
 
 ## 10. Castling
 
-The King and participating Rook must be unmoved. Every square between them must be empty, and the King must be safe before, on every square it passes through (`e1` / `e10` for Queenside), and on its landing square (`g1`/`d1` or `g10`/`d10`).
+The King and participating Rook must be unmoved. Every square between them must be empty, and the King must be safe before, on every square it passes through (`e1` / `e10` for normal long castle), and on its landing square (`g1`/`d1`/`e1` or `g10`/`d10`/`e10`).
 
-| Side | White | Black |
-|---|---|---|
-| Kingside | K f1–g1, R h1–f1 | K f10–g10, R h10–f10 |
-| Queenside | K f1–d1, R c1–e1 | K f10–d10, R c10–e10 |
+| Variation | White | Black | Notation |
+|---|---|---|---|
+| Short castle (`K2`) | K f1–g1, R h1–f1 | K f10–g10, R h10–f10 | `O-O` |
+| Long castle (`Q2`) | K f1–d1, R c1–e1 | K f10–d10, R c10–e10 | `O-O-O` |
+| Long castle e-file (`Q3`) | K f1–e1, R c1–f1 | K f10–e10, R c10–f10 | `O-O-O(e)` |
 
-The 2005 article in section 13 describes five historical configurations. Kingside (`K f1–g1, R h1–f1`) and Queenside long castle (`K f1–d1, R c1–e1`, confirmed from IM Kamatyas) match the owner's specification.
+The 2005 article in section 13 describes five historical configurations. These three variations (short castle, normal long castle, and e-file long castle) match the owner's specification.
 
 ## 11. Winning Conditions
 
@@ -328,7 +329,7 @@ The [inventor's published patent abstract](https://patents.google.com/patent/PH1
 |---|---|---|
 | Board and formation | Geometry, clusters, pawns and conventional pieces matched. Black Wizard was on e9 and Wizards were mandatory. | f2 and f9, or both absent. Duplicate Wizards are rejected. |
 | First move | White always started. Notation assumed White on odd plies. | White, Black or random starter. Black-first notation begins with 1... |
-| Castling | Five historical configurations. | Two legal configurations with ordinary King moves still selectable. |
+| Castling | Five historical configurations. | Three legal configurations (short `O-O`, long `O-O-O`, and e-file long `O-O-O(e)`) with ordinary King moves still selectable. |
 | Pawns | Single pushes only, no first-move history or en passant. Promotion already matched. | Staggered initial strides, mirrored immediate interceptions, preserved promotion. |
 | Projection | Either color could gain extra origins on either cluster. | Only non-pawns on their own Magic Squares gain extra origins. |
 | Captures and checks | An attack on an empty Magic Square could capture or check a piece elsewhere in the cluster. | Only the occupied square counts for attacks on that piece. Checkmate ends the game immediately when no safe move or King capture exists; otherwise OTB King-Capture applies (missed checks, pinned pieces, and pinned King captures are legal; Kings still cannot capture Wizards, and castling retains safety checks). No UI check highlights or check sounds. |

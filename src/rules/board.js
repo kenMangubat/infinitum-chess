@@ -80,7 +80,10 @@ function repetitionKey(pos) {
 }
 
 function moveNotation(move, legal = []) {
-  if (move.castle) return move.castle[0] === "K" ? "O-O" : "O-O-O";
+  if (move.castle) {
+    if (move.castle[0] === "K") return "O-O";
+    return move.castle === "Q3" ? "O-O-O(e)" : "O-O-O";
+  }
   const piece = move.piece.toUpperCase();
   const dest = squareName(move.to);
   const capture = move.capture ? "x" : "";

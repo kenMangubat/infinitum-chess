@@ -87,8 +87,8 @@ const defaultPrefs = {
 };
 const animMultipliers = { slow: 1.45, medium: 1, fast: 0.6, natural: 1 };
 const castleHints = {
-  rook: "Castle by moving the King onto your friendly Rook (h1/c1). Moving to g1 plays a normal King move.",
-  king: "Castle by moving the King to its destination square (g1/d1)."
+  rook: "Short castle: King to h1. Very long castle (Kd1, Re1): King to c1. Mini long castle (Ke1, Rf1): King to d1.",
+  king: "Castle by moving the King to its destination square (g1, d1, or e1)."
 };
 
 function loadPrefs() {
@@ -477,6 +477,11 @@ function renderArrows() {
   if (arrowFrame === null) arrowFrame = requestAnimationFrame(paintArrows);
 }
 
+function castleTarget(move) {
+  if (!move.castle || prefs.castleMethod !== "rook") return move.to;
+  return move.castle === "Q3" ? move.from - 2 : move.rookFrom;
+}
+
 function paintArrows() {
   arrowFrame = null;
   if (!preview.open) return;
@@ -493,7 +498,7 @@ function paintArrows() {
   // Paint the strongest suggestion last, below the player's annotations.
   for (let i = engineLines.length - 1; i >= 0; --i) {
     const move = engineLines[i].move;
-    const target = move.castle && prefs.castleMethod === "rook" ? move.rookFrom : move.to;
+    const target = castleTarget(move);
     const el = i === 0 ? buildArrowElements(bRect, move.from, target, "engine", 0.72)
       : buildArrowElements(bRect, move.from, target, "alternative", 0.48);
     if (el) frag.append(el);
@@ -714,7 +719,7 @@ function compute(play) {
       }, wait);
     } else {
       selectSquare(move.from);
-      const target = move.castle && prefs.castleMethod === "rook" ? move.rookFrom : move.to;
+      const target = castleTarget(move);
       board.querySelector('[data-index="' + target + '"]')?.classList.add("suggested");
       turn.textContent = moveNotation(move, line.legal);
     }
@@ -1128,7 +1133,12 @@ function moveOptions(from, to) {
   const options = line.choices(from, to);
   const rookCastle = line.legal.filter(move => move.from === from && move.castle && move.rookFrom === to);
   if (prefs.castleMethod === "rook") {
-    return rookCastle.length ? rookCastle : options.filter(move => !move.castle);
+    if (to === from - 3 && rookCastle.length) return rookCastle.filter(move => move.castle === "Q2");
+    if (to === from - 2 && line.legal.some(move => move.from === from && move.castle === "Q3")) {
+      return line.legal.filter(move => move.from === from && move.castle === "Q3");
+    }
+    if (rookCastle.length) return rookCastle;
+    return options.filter(move => !move.castle);
   }
   if (prefs.castleMethod === "king") return options;
   if (options.length) return options;
@@ -1140,7 +1150,10 @@ function filteredPremoveOptions(from, to) {
   const direct = all.filter(m => m.to === to);
   const rookCastle = all.filter(m => m.castle && m.rookFrom === to);
   if (prefs.castleMethod === "rook") {
-    return rookCastle.length ? rookCastle : direct.filter(m => !m.castle);
+    if (to === from - 3 && rookCastle.length) return rookCastle.filter(m => m.castle === "Q2");
+    if (to === from - 2 && all.some(m => m.castle === "Q3")) return all.filter(m => m.castle === "Q3");
+    if (rookCastle.length) return rookCastle;
+    return direct.filter(m => !m.castle);
   }
   if (prefs.castleMethod === "king") return direct;
   return direct.length ? direct : rookCastle;
@@ -1159,8 +1172,12 @@ function selectSquare(index) {
     const candidates = premoveMoves(line.current, index, premoveQueue, human);
     const targets = new Set();
     for (const move of candidates) {
-      if (!move.castle || prefs.castleMethod !== "rook") targets.add(move.to);
-      if (move.castle && prefs.castleMethod !== "king") targets.add(move.rookFrom);
+      if (prefs.castleMethod === "rook" && move.castle) {
+        targets.add(move.castle === "Q3" ? move.from - 2 : move.rookFrom);
+      } else {
+        targets.add(move.to);
+        if (move.castle && prefs.castleMethod !== "king") targets.add(move.rookFrom);
+      }
     }
     for (const square of targets) {
       board.querySelector('[data-index="' + square + '"]')?.classList.add("premove-target");
@@ -1172,6 +1189,7 @@ function selectSquare(index) {
     if (move.from !== index) continue;
     targets.add(move.to);
     if (move.castle) targets.add(move.rookFrom);
+    if (move.castle === "Q3") targets.add(move.from - 2);
   }
   for (const square of targets) {
     const tile = board.querySelector('[data-index="' + square + '"]');
@@ -1239,6 +1257,40 @@ function queuePremove(move, drop = null) {
   updateSession();
 }
 
+function buildCastleStrip(move, isWhite) {
+  const rankY = isWhite ? 9 : 0;
+  const base = rankY * 10;
+  const isKingside = move.castle ? move.castle[0] === "K" : (move.to % 10) > 5;
+  const cols = isKingside ? [5, 6, 7] : [2, 3, 4, 5];
+  if (flipped) cols.reverse();
+
+  const kingChar = isWhite ? "K" : "k";
+  const rookChar = isWhite ? "R" : "r";
+  const strip = document.createElement("div");
+  strip.className = "choice-strip";
+  strip.style.setProperty("--cols", cols.length);
+
+  for (const x of cols) {
+    const sq = base + x;
+    const cell = document.createElement("span");
+    cell.className = ((x + rankY) % 2 ? "light-square" : "dark-square") + " choice-sq";
+    if (sq === move.to) {
+      cell.dataset.piece = kingChar;
+      cell.classList.add("choice-land");
+    } else if (move.castle && sq === move.rookTo) {
+      cell.dataset.piece = rookChar;
+      cell.classList.add("choice-land");
+    } else if (!move.castle && sq === base + (isKingside ? 7 : 2)) {
+      cell.dataset.piece = rookChar;
+    }
+    const coord = document.createElement("i");
+    coord.textContent = "abcdefghij"[x];
+    cell.append(coord);
+    strip.append(cell);
+  }
+  return strip;
+}
+
 function chooseMove(options, drop, isPremove = false, altKey = false) {
   if (options.length === 1) return isPremove ? queuePremove(options[0], drop) : commit(options[0], true, drop);
   if (options[0].promotion && prefs.autoQueen && !altKey) {
@@ -1248,12 +1300,44 @@ function chooseMove(options, drop, isPremove = false, altKey = false) {
   choiceIsPremove = isPremove;
   const container = document.querySelector("#choices");
   container.replaceChildren();
+  const isPromo = Boolean(options[0].promotion);
+  const isWhite = (options[0].piece || "K") === (options[0].piece || "K").toUpperCase();
   const names = { Q: "Queen", R: "Rook", B: "Bishop", N: "Knight" };
-  document.querySelector("#choice-title").textContent = options[0].promotion ? "Promote pawn" : "Choose king move";
+  container.className = isPromo ? "choices-promo" : "choices-castle";
+  document.querySelector("#choice-title").textContent = isPromo ? "Promote pawn" :
+    options.every(m => m.castle) ? "Choose long castle" : "Choose king move";
+
   for (const move of options) {
     const button = document.createElement("button");
-    button.textContent = move.promotion ? names[move.promotion] :
-      (move.castle ? "Castle" : "King move") + " · " + moveNotation(move, isPremove ? [] : line.legal);
+    button.className = isPromo ? "promo-card" : "castle-card";
+    if (isPromo) {
+      const tile = document.createElement("span");
+      tile.className = "light-square promo-sq";
+      tile.dataset.piece = isWhite ? move.promotion : move.promotion.toLowerCase();
+      const label = document.createElement("span");
+      label.className = "choice-label";
+      label.textContent = names[move.promotion];
+      button.append(tile, label);
+      button.setAttribute("aria-label", "Promote to " + names[move.promotion]);
+    } else {
+      const strip = buildCastleStrip(move, isWhite);
+      const caption = document.createElement("span");
+      caption.className = "choice-caption";
+      const main = document.createElement("strong");
+      const sub = document.createElement("span");
+      if (move.castle) {
+        main.textContent = moveNotation(move, isPremove ? [] : line.legal);
+        sub.textContent = squareName(move.to) + " · " + squareName(move.rookTo);
+      } else {
+        main.textContent = moveNotation(move, isPremove ? [] : line.legal);
+        sub.textContent = "King only";
+      }
+      caption.append(main, sub);
+      button.append(strip, caption);
+      button.setAttribute("aria-label", move.castle
+        ? "Castle " + main.textContent + ", King to " + squareName(move.to) + ", Rook to " + squareName(move.rookTo)
+        : "King move to " + squareName(move.to));
+    }
     button.onclick = () => {
       choiceIsPremove = false;
       choice.close();
@@ -1262,7 +1346,10 @@ function chooseMove(options, drop, isPremove = false, altKey = false) {
     };
     container.append(button);
   }
-  choice.onclose = () => { choiceIsPremove = false; };
+  choice.onclose = () => {
+    choiceIsPremove = false;
+    container.replaceChildren();
+  };
   choice.showModal();
 }
 

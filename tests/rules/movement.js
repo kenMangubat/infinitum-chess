@@ -150,7 +150,7 @@ assert.match(game.current.result, /White wins · King captured/);
 // Exact reported game: 1. e5 Ne8 2. Ne2 Qe9 3. O-O O-O-O 4. Wa8 Ba6 5. Wc10 is immediate Checkmate.
 game = new AnalysisLine();
 for (const m of [["e4","e5"], ["d10","e8"], ["g1","e2"], ["e10","e9"],
-  ["f1","g1","K2"], ["f10","d10","Q3"], ["f2","a8"], ["d9","a6"], ["a8","c10"]]) play(game, ...m);
+  ["f1","g1","K2"], ["f10","d10","Q2"], ["f2","a8"], ["d9","a6"], ["a8","c10"]]) play(game, ...m);
 assert.equal(game.current.notation, "Wc10");
 assert.match(game.current.result, /White wins · Checkmate/);
 assert.equal(game.legal.length, 0);
@@ -323,19 +323,24 @@ game = fixture({ b8: "P", c9: "r", a9: "q" });
 play(game, "b8", "a9", "R");
 assert.equal(game.current.notation, "bxa9=R");
 
-// Kingside (f1-g1/h1-f1) and Queenside long castle (f1-d1/c1-e1), mirrored on rank 10.
+// Three castling variations: short (f1-g1/h1-f1), normal long (f1-d1/c1-e1), and e-file long (f1-e1/c1-f1), mirrored on rank 10.
 for (const rank of [1, 10]) {
   const white = rank === 1;
   const side = white ? "White" : "Black";
   const rook = white ? "R" : "r";
   const king = white ? "K" : "k";
-  for (const [id, k, r, count, notation] of [["K2", "g", "f", 2, "O-O"], ["Q3", "d", "e", 1, "O-O-O"]]) {
+  for (const [id, k, r, count, notation] of [
+    ["K2", "g", "f", 2, "O-O"],
+    ["Q2", "d", "e", 1, "O-O-O"],
+    ["Q3", "e", "f", 2, "O-O-O(e)"]
+  ]) {
     game = fixture({ ["c" + rank]: rook, ["h" + rank]: rook }, side);
-    assert.deepEqual(game.legal.filter(m => m.castle).map(m => m.castle), ["K2", "Q3"]);
+    assert.deepEqual(game.legal.filter(m => m.castle).map(m => m.castle), ["K2", "Q2", "Q3"]);
     assert.equal(game.choices(at("f" + rank), at(k + rank)).length, count);
     play(game, "f" + rank, k + rank, id);
     assert.equal(game.current.cells[at(k + rank)], king);
     assert.equal(game.current.cells[at(r + rank)], rook);
+    assert.equal(game.current.cells[at((id[0] === "K" ? "h" : "c") + rank)], ".");
     assert.ok(game.current.castled.includes(side));
     assert.equal(game.current.notation, notation);
     assert.equal(game.current.quiet, 1);
@@ -344,14 +349,17 @@ for (const rank of [1, 10]) {
   }
 }
 const castleCount = g => g.legal.filter(m => m.castle).length;
-assert.equal(castleCount(fixture({ h1: "R", g1: "N" })), 0); // Blocked
+assert.equal(castleCount(fixture({ h1: "R", g1: "N" })), 0); // Blocked kingside
+assert.equal(castleCount(fixture({ c1: "R", d1: "N" })), 0); // Blocked queenside (blocks both Q2 and Q3)
+assert.equal(castleCount(fixture({ c1: "R", e1: "Q" })), 0); // Blocked queenside (blocks both Q2 and Q3)
 assert.equal(castleCount(fixture({ c1: "R", h1: "R", e8: "r" })), 0); // Out of Infinitum-projected check
 assert.equal(castleCount(fixture({ h1: "R", g5: "r" })), 0); // Into attacked g1
-assert.equal(castleCount(fixture({ c1: "R", e5: "r" })), 0); // Through directly attacked e1
-assert.equal(castleCount(fixture({ c1: "R", d5: "r" })), 0); // Into attacked d1
-assert.equal(castleCount(fixture({ c1: "R", f8: "r", f4: "P" })), 0); // Through Magic-Square-projected attack on e1
-assert.equal(castleCount(fixture({ c10: "r", e5: "R" }, "Black")), 0); // Black through attacked e10
-assert.equal(castleCount(fixture({ c10: "r", d5: "R" }, "Black")), 0); // Black into attacked d10
+assert.equal(castleCount(fixture({ c1: "R", e5: "r" })), 0); // Attacked e1 blocks both Q2 (through) and Q3 (into)
+// Attacked d1 blocks Q2 (Kd1), while Q3 (Ke1/Rf1) remains legal because King never touches d1.
+assert.deepEqual(fixture({ c1: "R", d5: "r" }).legal.filter(m => m.castle).map(m => m.castle), ["Q3"]);
+assert.equal(castleCount(fixture({ c1: "R", f8: "r", f4: "P" })), 0); // Magic-Square-projected attack on e1 blocks both Q2 and Q3
+assert.equal(castleCount(fixture({ c10: "r", e5: "R" }, "Black")), 0); // Black attacked e10 blocks both Q2 and Q3
+assert.deepEqual(fixture({ c10: "r", d5: "R" }, "Black").legal.filter(m => m.castle).map(m => m.castle), ["Q3"]);
 game = fixture({ c1: "R", h1: "R", h5: "r" });
 assert.ok(!game.legal.some(m => m.castle === "K1") && game.legal.some(m => m.castle === "K2"));
 for (const source of ["h", "f"]) {
@@ -499,7 +507,9 @@ assert.equal(premoveOptions(zonePos, at("e2"), at("f4"), [], "White").length, 0)
 assert.equal(premoveOptions(zonePos, at("a2"), at("a1"), [], "White").length, 0); // Non-playable corner
 assert.equal(premoveOptions(zonePos, at("f1"), at("g1"), [], "White").length, 2); // King step + K2 castle
 assert.equal(premoveOptions(zonePos, at("f1"), at("h1"), [], "White")[0].castle, "K2");
-assert.equal(premoveOptions(zonePos, at("f1"), at("d1"), [], "White")[0].castle, "Q3");
+assert.equal(premoveOptions(zonePos, at("f1"), at("d1"), [], "White")[0].castle, "Q2");
+assert.deepEqual(premoveOptions(zonePos, at("f1"), at("c1"), [], "White").map(m => m.castle), ["Q2", "Q3"]);
+assert.equal(premoveOptions(zonePos, at("f1"), at("e1"), [], "White").length, 2); // King step + Q3 castle
 
 // Legal premove executes; captured piece, Wizard immunity, or ended game stops the premove.
 game = new AnalysisLine();

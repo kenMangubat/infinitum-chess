@@ -10,7 +10,7 @@ constexpr Byte noKing = 255;
 constexpr int home[] = {92, 97, 2, 7};
 constexpr char promotions[] = " QRBN";
 struct Castle { int rook, kingTo, rookTo; };
-constexpr Castle castles[] = {{7,6,5}, {2,3,4}};
+constexpr Castle castles[] = {{7,6,5}, {2,3,4}, {2,4,5}};
 
 inline char kind(char p) { return char(p & ~32); }
 inline char color(char p, int side) { return char(p + 32 * side); }
@@ -203,7 +203,7 @@ inline bool promotes(char k, int b, int side) {
 
 // At most four extra origins in the moving side's cluster, each with
 // fewer than 36 targets. Reserve space for promotion choices and castling.
-constexpr int capacity = 100 * 40 + 2;
+constexpr int capacity = 100 * 40 + 3;
 struct Moves {
     int count;
     Move list[capacity];
@@ -214,7 +214,7 @@ inline void addCastles(const Position& p, Moves& moves) {
     int base = p.side ? 0 : 90, a = base + 5;
     if (p.king[p.side] != a || (p.castled & (1 << p.side)) ||
         !(p.rights & (p.side ? 12 : 3)) || checked(p, p.side)) return;
-    for (int n = 0; n < 2; ++n) {
+    for (int n = 0; n < 3; ++n) {
         auto c = castles[n];
         int r = base + c.rook, b = base + c.kingTo, delta = r > a ? 1 : -1;
         if (p.cells[r] != color('R', p.side) || !(p.rights & ~rightsMask[r])) continue;
