@@ -482,7 +482,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 .piece-navigation button { color: #ffce72; font-size: 14px }
 .practice-key { justify-content: center; gap: 16px }
 .practice-key span { display: flex; align-items: center; gap: 5px }
-#pieces:has([data-mode="zone"][hidden]) .practice-key span:last-child { display: none }
+.practice-key span[hidden], #pieces:has([data-mode="zone"][hidden]) .practice-key span:last-child { display: none }
 :is(#practice-board, #projection-board) button {
   position: relative;
   padding: 0;
@@ -548,6 +548,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 @media (min-width: 701px) {
   #projection figure { max-width: clamp(270px, 92dvh - 220px, 420px) }
 }
+#projection-hint { white-space: pre-line }
 #projection .zone-controls { margin-top: 16px }
 #projection-status { color: #ffda84; margin-top: 10px; min-height: 2.6em }
 #projection-board .route-start { position: relative; box-shadow: inset 0 0 0 3px #ffce39 }
@@ -556,6 +557,12 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   inset: 0;
   box-shadow: none;
   pointer-events: none;
+}
+#projection-board .route-start.advance { transform: rotate(90deg) }
+#projection-board .route-start.advance::before {
+  width: calc(100% * var(--distance));
+  --tip: calc(6% / var(--distance));
+  --neck: calc(42% / var(--distance));
 }
 #projection-board .route-start.diagonal { transform: rotate(45deg) }
 #projection-board .route-start.diagonal::before {

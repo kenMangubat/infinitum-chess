@@ -1986,7 +1986,7 @@ function chosenSideBlack() {
 const pieceLessons = [
   { code: "P", name: "Pawn", targets: ["b3", "c4", "d5", "g5", "h4", "i3"],
     description: "Pawns advance straight ahead and capture one square diagonally forward. On the last playable square, promote to a Queen, Rook, Bishop or Knight.",
-    normal: "On the first move:\nc2 or h2: 3 squares on the first move\nd3 or g3: 2 squares on the first move\ne4 or f4: 1 square on the first move only\nLater advances are one square.",
+    normal: "On the first move:\nc2 or h2: can move 1, 2, or 3 squares\nd3 or g3: can move 1 or 2 squares\ne4 or f4: can move only 1 square\nLater advances are one square.",
     capture: "Select a pawn to see its diagonal captures. En passant also lets a pawn intercept an adjacent pawn immediately after a two- or three-square advance." },
   { code: "N", name: "Knight", targets: ["c6", "g4"],
     description: "A Knight jumps two squares along one axis and one across. It can jump over other pieces.",
@@ -2099,14 +2099,28 @@ function openMechanicsLesson(topic) {
   const next = dialog.querySelector("#projection-next");
   const compare = dialog.querySelector("#wizard-compare");
   const wizard = topic === "wizard";
-  const title = wizard ? "Wizard Mechanics" : "Projection Mechanics";
+  const pawn = topic === "pawn";
+  dialog.querySelector(".practice-key span:last-child").hidden = pawn;
+  const title = pawn ? "Pawn Rules" : wizard ? "Wizard Mechanics" : "Projection Mechanics";
   dialog.querySelector("h2").textContent = title;
   surface.setAttribute("aria-label", title + " exercise");
-  dialog.querySelector("#mechanic-summary").textContent = wizard ? "Remember" : "How projection works";
-  dialog.querySelector("#mechanic-rule").textContent = wizard
+  dialog.querySelector("#mechanic-summary").textContent = wizard || pawn ? "Remember" : "How projection works";
+  dialog.querySelector("#mechanic-rule").textContent = pawn
+    ? "White advances toward rank 10 and Black toward rank 1. A pawn can take a shorter first step, but every square along the way must be clear."
+    : wizard
     ? "A King can never capture a Wizard. Once captured, a Wizard cannot return, even through pawn promotion."
     : "In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.";
-  const steps = wizard ? [
+  const steps = pawn ? [
+    { name: "First move", opening: true, hint: pieceLessons.find(item => item.code === "P").normal },
+    { name: "Later advances", pieces: { c3: "P" },
+      hint: "This pawn already moved from c2 to c3. Even though it took only one step, it can now advance just one square to c4." },
+    { name: "Pawn captures", pieces: { e5: "P", d6: "p", f6: "n" },
+      hint: "Capture the pawn on d6 or the Knight on f6. Both are one square diagonally forward. Moving straight to e6 captures nothing." },
+    { name: "Blocked pawns", pieces: { c2: "P", h2: "P" }, blockers: { c3: "N", h3: "n" },
+      hint: "Compare c2 and h2. Neither pawn can advance through a Knight, even an enemy one. Remove both Knights to see the paths open." },
+    { name: "Pawns never project", pieces: { e8: "P" },
+      hint: "This White pawn has reached Black’s zone. Pawns never project, so it can only advance from its actual square on e8 to e9." }
+  ] : wizard ? [
     { name: "Wizard movement", from: "e5", goal: "b5", pieces: { e5: "W", g5: "P" },
       hint: "The Wizard moves like a Queen along ranks, files and diagonals. The pawn on g5 blocks h5. Try moving to b5." },
     { name: "Wizard immunity", immunity: true, pieces: { e4: "w" },
@@ -2126,8 +2140,64 @@ function openMechanicsLesson(topic) {
   ];
   let current = 0, blocked = false, projectedKing = false;
 
+  function drawPawns(step, from = null) {
+    const cells = [...diagram].map(piece => piece === "#" || (step.opening && piece === "P") ? piece : ".");
+    cells[squareIndex("h1")] = "K";
+    cells[squareIndex("h10")] = "k";
+    for (const [square, piece] of Object.entries({ ...step.pieces, ...(blocked && step.blockers) })) {
+      cells[squareIndex(square)] = piece;
+    }
+    const exercise = new AnalysisLine({ ...initialPosition(), cells: cells.join(""), rookRights: [] });
+    const targets = new Map();
+    for (const move of exercise.legal) {
+      if (move.from === from) targets.set(move.to, [move]);
+    }
+    renderGrid(surface, false, { position: exercise.current, options: {}, practice: { pawns: true, from, targets } });
+    compare.hidden = true;
+    blocker.hidden = !step.blockers;
+    blocker.textContent = blocked ? "Remove blockers" : "Add blockers";
+    blocker.onclick = () => {
+      blocked = !blocked;
+      drawPawns(step, from);
+      dialog.scrollTop = 0;
+    };
+    for (const button of surface.querySelectorAll("button")) {
+      const index = Number(button.dataset.square);
+      if (button.dataset.piece === "P") {
+        button.onclick = () => drawPawns(step, from === index ? null : index);
+      } else {
+        button.onclick = () => {
+          const [move] = targets.get(index);
+          exercise.record(from, index);
+          renderGrid(surface, false, { position: exercise.current, options: { lastMove: true } });
+          status.textContent = (move.capture ? "Captured on " : "Advanced to ") + squareName(index) +
+            ". Later advances are one square.";
+        };
+      }
+    }
+    if (from === null) {
+      status.textContent = "Select a White pawn to reveal its moves.";
+      return;
+    }
+    if (!targets.size) {
+      status.textContent = "The Knight blocks the pawn on " + squareName(from) + ".";
+      return;
+    }
+    const moves = [...targets.keys()];
+    const capture = moves.find(index => targets.get(index)[0].capture);
+    const arrow = document.createElement("i");
+    arrow.className = "route-start " + (capture === undefined ? "advance" : "diagonal");
+    if (capture === undefined) arrow.style.setProperty("--distance", (from - Math.min(...moves)) / 10);
+    else if (capture > from - 10) arrow.style.transform = "rotate(135deg)";
+    surface.querySelector(".selected").append(arrow);
+    status.textContent = capture === undefined
+      ? "Pawn on " + squareName(from) + ". Choose " + moves.sort((a, b) => b - a).map(squareName).join(", ") + "."
+      : "Capture on d6 or f6, or advance to e6.";
+  }
+
   function draw(reveal = false) {
     const step = steps[current];
+    if (pawn) return drawPawns(step);
     const start = step.immunity ? (projectedKing ? "f2" : "e5") : step.from || (step.blocker ? "f3" : "f2");
     const origin = wizard ? step.origin : step.blocker ? "e2" : "e3";
     const goal = wizard ? step.goal : step.blocker ? "b2" : "b3";
@@ -2199,17 +2269,18 @@ function openMechanicsLesson(topic) {
   function show(index) {
     current = index;
     const step = steps[index];
-    blocked = Boolean(step.blocker);
+    blocked = Boolean(step.blocker || step.blockers);
     projectedKing = false;
     dialog.querySelector("#projection-step").textContent = (index + 1) + " / " + steps.length + " · " + step.name;
     dialog.querySelector("#projection-hint").textContent = step.hint;
-    previous.querySelector("span").textContent = index ? "Previous" : wizard ? "Projection Mechanics" : "Infinitum Squares";
+    previous.querySelector("span").textContent = index ? "Previous" : pawn ? "Wizard Mechanics" : wizard ? "Projection Mechanics" : "Infinitum Squares";
     next.querySelector("span").textContent = index === steps.length - 1 ? "Finish" : "Next";
     draw();
     dialog.scrollTop = 0;
   }
   previous.onclick = () => {
     if (current) return show(current - 1);
+    if (pawn) return openMechanicsLesson("wizard");
     if (wizard) return openMechanicsLesson("projection");
     dialog.close();
     openZoneLesson();

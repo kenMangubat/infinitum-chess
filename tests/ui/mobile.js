@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 7);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 6);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -469,6 +469,45 @@ async function test(browser) {
   assert.match(await feedback(), /White wins .* Checkmate/);
   await tap("#projection-reset");
   assert.equal(await projection.locator('[data-square="23"]').getAttribute("data-piece"), "W");
+  await tap("#projection-next");
+  await tap('[data-topic="pawn"]');
+  const tapPawnSquare = index => tap('#projection-board button[data-square="' + index + '"]');
+  const pawnMoves = () => projection.locator(".target, .capture").evaluateAll(tiles =>
+    tiles.map(tile => Number(tile.dataset.square)));
+  assert.equal(await projection.locator('button[data-piece="P"]').count(), 6);
+  assert.deepEqual(await pawnMoves(), []);
+  for (const [from, count] of [[82, 3], [73, 2], [64, 1], [65, 1], [76, 2], [87, 3]]) {
+    await tapPawnSquare(from);
+    assert.deepEqual(await pawnMoves(), Array.from({ length: count }, (_, i) => from - 10 * (count - i)));
+    assert.equal(await projection.locator(".route-start").count(), 1);
+  }
+  await tapPawnSquare(57);
+  assert.equal(await projection.locator('[data-square="57"]').getAttribute("data-piece"), "P");
+  await tap("#projection-next");
+  await tapPawnSquare(72);
+  assert.deepEqual(await pawnMoves(), [62]);
+  await tap("#projection-next");
+  for (const destination of [43, 45]) {
+    await tapPawnSquare(54);
+    assert.deepEqual(await pawnMoves(), [43, 44, 45]);
+    assert.equal(await projection.locator(".capture").count(), 2);
+    await tapPawnSquare(destination);
+    assert.match(await feedback(), /Captured/);
+    await tap("#projection-reset");
+  }
+  await tap("#projection-next");
+  for (const from of [82, 87]) {
+    await tapPawnSquare(from);
+    assert.deepEqual(await pawnMoves(), []);
+    await tap("#projection-blocker");
+    assert.equal((await pawnMoves()).length, 3);
+    await tap("#projection-blocker");
+  }
+  await tap("#projection-next");
+  await tapPawnSquare(24);
+  assert.deepEqual(await pawnMoves(), [14]);
+  assert.equal(await projection.locator(".projected").count(), 0);
+  await tapPawnSquare(14);
   await tap("#projection-next");
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");
