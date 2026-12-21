@@ -278,10 +278,22 @@ async function test(browser) {
   await tap('.modes [aria-current="page"]');
   assert.equal(await page.locator("dialog[open]").count(), 0);
   await tap('[data-open="study"]');
-  const sections = page.locator("#study[open] > button:disabled");
+  const sections = page.locator("#study[open] > button");
   assert.deepEqual(await sections.locator("strong").allTextContents(),
     ["Getting Started", "Learn the Pieces", "Rules & Mechanics", "Interactive Lessons"]);
   assert.equal(await sections.locator("svg:visible").count(), 4);
+  assert.equal(await page.locator("#study > button:disabled").count(), 3);
+  await tap('[data-open="introduction"]');
+  const lesson = page.locator("#introduction[open]");
+  assert.equal(await lesson.locator("dt").count(), 4);
+  assert.equal(await lesson.locator("[data-square]").count(), 92);
+  assert.equal(await lesson.locator(".zone").count(), 8);
+  assert.equal(await lesson.locator("[data-piece]").count(), 30);
+  assert.deepEqual(await lesson.locator('[data-piece="w" i]').evaluateAll(tiles =>
+    tiles.map(tile => [squareName(Number(tile.dataset.square)), tile.dataset.piece])
+  ), [["f9", "w"], ["f2", "W"]]);
+  await tap("#introduction .row button");
+  await page.waitForSelector("#study-board:empty", { state: "attached" });
   await tap("#study .row button");
   assert.equal(await page.locator("dialog[open]").count(), 0);
   await testSettings(page);

@@ -138,7 +138,7 @@
   </main>
   <dialog id="study" aria-labelledby="study-title">
     <div class="row"><h2 id="study-title">Study</h2></div>
-    <button disabled>
+    <button data-open="introduction">
       <svg aria-hidden="true"><use href="#book-icon"/></svg>
       <span><strong>Getting Started</strong>Introduction to Chess Infinitum, board setup, and objectives.</span>
     </button>
@@ -156,6 +156,30 @@
       <svg aria-hidden="true"><use href="#gamepad-icon"/></svg>
       <span><strong>Interactive Lessons</strong>Practice moving pieces on an interactive chessboard.</span>
     </button>
+  </dialog>
+  <dialog id="introduction" aria-labelledby="introduction-title">
+    <div class="row">
+      <div>
+        <small>Getting Started · 01</small>
+        <h2 id="introduction-title">Introduction to Chess Infinitum</h2>
+      </div>
+    </div>
+    <div class="lesson-content">
+      <figure>
+        <div id="study-board" class="theme-preview" role="img" aria-label="Starting position with 15 pieces per side. The White Wizard starts on f2 and the Black Wizard on f9."></div>
+        <figcaption>Starting position · White at the bottom</figcaption>
+      </figure>
+      <dl>
+        <dt>What is Chess Infinitum?</dt>
+        <dd>Chess Infinitum is a chess variant where each player uses 15 pieces to attack the opposing King and protect their own.</dd>
+        <dt>Who invented it?</dt>
+        <dd>Benjamin B. “Boojie” Lim Jr. from Cebu, Philippines, invented Chess Infinitum.</dd>
+        <dt>How does it differ from chess?</dt>
+        <dd>The board has 92 playable squares instead of 64. Each side starts with six pawns and a Wizard.</dd>
+        <dt>What makes the Wizard and Infinitum Squares special?</dt>
+        <dd>The Wizard moves like a Queen, but a King cannot capture it. From your Infinitum zone, any non-pawn piece can also move or attack from empty squares in that zone.</dd>
+      </dl>
+    </div>
   </dialog>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row">

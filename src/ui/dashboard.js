@@ -1962,11 +1962,18 @@ function chosenSideBlack() {
   return picked === "random" ? Math.random() < 0.5 : picked === "black";
 }
 
+const studyBoard = document.querySelector("#study-board");
+document.querySelector("#introduction").addEventListener("close", () => studyBoard.replaceChildren());
+
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {
     const target = button.dataset.open;
     if (target === "analysis") return openBoard();
     if (target === "settings") return openSettings();
+    if (target === "introduction") {
+      applyBoardTheme(studyBoard, prefs.theme);
+      renderGrid(studyBoard, false, { position: initialPosition({ wizards: true }), options: prefs });
+    }
     document.getElementById(target).showModal();
   };
 }

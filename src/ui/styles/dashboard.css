@@ -394,33 +394,59 @@ p { color: var(--muted); margin-top: 9px }
 .primary:disabled { opacity: .45; cursor: default; box-shadow: none }
 dialog { width: min(94%, 440px); padding: 24px }
 dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px) }
-#study {
+#study, #introduction {
   width: min(94%, 640px);
   max-height: 92dvh;
-  padding: 0 clamp(14px, 4vw, 28px) 10px;
+  --study-inset: clamp(14px, 4vw, 28px);
+  padding: 0 0 10px;
   background: #100e0b;
   border-color: #8c6026;
 }
-#study .row {
+#introduction, #study .row { padding-inline: var(--study-inset) }
+:is(#study, #introduction) .row {
   position: sticky;
+  z-index: 1;
   top: 0;
   padding-block: 10px;
   background: inherit;
   border-bottom: 1px solid #60431f;
 }
 #study-title { font-size: 24px }
-#study .row button { width: 44px; height: 44px; color: var(--gold) }
+:is(#study, #introduction) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
 #study > button {
   width: 100%;
   gap: clamp(10px, 2vw, 16px);
-  padding: 16px 0;
+  padding: 16px var(--study-inset);
+  outline-offset: -3px;
   background: none;
   text-align: left;
   font: inherit;
   color: #c6beb1;
-  cursor: default;
   border-radius: 0;
   opacity: 1;
+}
+#study > button:disabled { cursor: default }
+#study > button:enabled:is(:hover, :focus-visible) { background: #271d10 }
+#study > button:enabled strong, #introduction small { color: #ffce72 }
+#introduction { width: min(95%, 960px) }
+#introduction small { font-weight: 600; letter-spacing: .06em }
+#introduction h2 { margin-top: 4px; font-size: clamp(18px, 3vw, 25px) }
+.lesson-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: clamp(18px, 3vw, 36px);
+  padding: 20px 0 12px;
+}
+.lesson-content figure { width: min(100%, 420px); margin: auto }
+.lesson-content figcaption { margin-top: 12px; color: #c6beb1; text-align: center; font-size: 13px }
+.lesson-content dl { margin: 0 }
+.lesson-content dt { color: #ffce72; font-weight: 600; font-size: 1.08em; line-height: 1.3 }
+.lesson-content dd { margin: 5px 0 0; color: #e2dcd4 }
+.lesson-content dd + dt { margin-top: 16px }
+@media (max-width: 700px) {
+  .lesson-content { grid-template-columns: 1fr }
+  .lesson-content figure { max-width: 320px }
 }
 #study > button + button { border-top: 1px solid #30291e }
 #study strong { display: block; font-size: 1.15em; color: #fff9ef; margin-bottom: 3px }
@@ -1060,13 +1086,13 @@ button[hidden], .move-menu[hidden] { display: none }
   border: 1px solid var(--edge);
   padding: 13px 14px 3px 4px;
 }
-#theme-preview {
+#theme-preview, #study-board {
   display: grid;
   grid-template-rows: repeat(10, minmax(0, 1fr)) 14px;
   grid-template-columns: 14px repeat(10, minmax(0, 1fr));
   aspect-ratio: 1;
 }
-#theme-preview span { display: grid; place-items: center; color: #c3ccdc; font-size: 10px; font-weight: 600 }
+:is(#theme-preview, #study-board) span { display: grid; place-items: center; color: #c3ccdc; font-size: 10px; font-weight: 600 }
 #theme-preview.no-coords span { visibility: hidden }
 #preview-move { font-size: 14px }
 #preview-move svg { width: 17px; height: 17px }
