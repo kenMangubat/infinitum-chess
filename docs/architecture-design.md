@@ -2,7 +2,7 @@
 
 **Status** — Local application with a C++20 analysis engine. The original roadmap below includes proposals that have not been implemented. Section 6.3 describes the running engine.
 
-The current dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. The hero image (`assets/hero-scene.png`) fills the viewport with the logo in the upper left, a Settings button in the upper right, and the two mode controls near the bottom.
+The dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. On PCs with a fine primary pointer and a viewport of at least 761 × 521 CSS pixels, a gold sidebar sits beside the framed artwork (`assets/hero-scene.png`). Play vs Computer and Analysis Board open the existing modes. Study and Multiplayer are disabled placeholders, with “Coming soon” under Multiplayer. Touch devices and compact windows retain the full-screen artwork and two-mode menu. Settings stays in the upper right on both layouts.
 
 Settings opens from the dashboard or either board. Search jumps to a matching option. Changes, including **Reset defaults**, stay in the preview until **Save** applies them and stores them in `localStorage` under `infinitum-settings`. **Cancel** discards the draft.
 
@@ -185,7 +185,7 @@ Open `index.html` directly or serve it locally. The checked-in `dist/infinitum.j
 
 Run `.\tests\rules\board.ps1`, `node tests/engine/testing.js` (Node 24) and `.\tests\ui\dashboard.ps1`. For either first mover, the starting move-tree counts through three plies are 41, 1,677 and 76,185 with Wizards, or 33, 1,087 and 39,409 without them. Worker tests cover cancellation, repetition history, both mate signs and the depth cap on short terminal lines. Those fixtures do not measure time to depth 17 in the opening.
 
-For optional mobile regression checks, run `node tests/ui/mobile.js` in an environment with Playwright, WebKit and Chromium available. Set `CHROME_PATH` to a local Chrome executable to use it for the Chromium run. These tests emulate touch input and resize an open game across phone, tablet and desktop viewports. They check board geometry, piece sizing, analysis arrows, settings, navigation, bot responses and game controls. Check animation smoothness on physical devices separately.
+For browser regression checks, run `node tests/ui/mobile.js` in an environment with Playwright, WebKit and Chromium available. Set `CHROME_PATH` to a local Chrome executable to use it for the Chromium run. These tests check desktop and touch dashboard layouts, then emulate touch input and resize an open game across phone, tablet and desktop viewports. They check board geometry, piece sizing, analysis arrows, settings, navigation, bot responses and game controls. Check animation smoothness on physical devices separately.
 
 ### 6.4. Proposed UI roadmap (`src/ui/`)
 

@@ -136,6 +136,51 @@ async function testSettings(page) {
   await tap('#preview button[aria-label="Close"]');
 }
 
+async function testDashboard(browser) {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
+  const modes = page.locator(".modes button:visible");
+  for (const [width, height] of [[761, 521], [1024, 768], [1366, 620], [1366, 685], [1672, 941]]) {
+    await page.setViewportSize({ width, height });
+    assert.equal(await modes.count(), 4);
+    assert.equal(await modes.nth(2).isDisabled(), true);
+    assert.equal(await modes.nth(3).isDisabled(), true);
+    assert.match(await modes.nth(2).innerText(), /Study/);
+    assert.match(await modes.nth(3).innerText(), /Multiplayer\s+Coming soon/);
+    const menu = await page.locator(".modes").boundingBox();
+    const hero = await page.locator(".hero").boundingBox();
+    assert.ok(menu.x + menu.width < hero.x && menu.y + menu.height <= height);
+    const frame = await page.locator(".hero-frame").boundingBox();
+    const logo = await page.locator(".stacked-brand").boundingBox();
+    for (const box of [logo, menu]) {
+      assert.ok(Math.abs(box.x + box.width / 2 - frame.x / 2) < 1, "Sidebar alignment");
+    }
+    assert.ok(logo.y >= 0 && logo.y + logo.height < menu.y);
+    assert.ok(await modes.evaluateAll(buttons => buttons.every(button =>
+      button.scrollHeight <= button.clientHeight + 1 && button.scrollWidth <= button.clientWidth + 1
+    )), "Sidebar content fits each button");
+    assert.equal(frame.y, 0);
+    assert.equal(frame.height, height);
+    assert.equal(frame.x + frame.width, width);
+  }
+  const highlights = () => modes.evaluateAll(buttons =>
+    buttons.map(button => getComputedStyle(button).backgroundImage !== "none"));
+  assert.deepEqual(await highlights(), [false, false, false, false]);
+  for (const index of [0, 1]) {
+    await modes.nth(index).hover();
+    assert.deepEqual(await highlights(), [index === 0, index === 1, false, false]);
+    await page.mouse.move(800, 400);
+    assert.deepEqual(await highlights(), [false, false, false, false]);
+  }
+  for (const [control, dialog] of [["settings", "settings"], ["setup", "setup"], ["analysis", "preview"]]) {
+    await page.click(`main [data-open="${control}"]`);
+    await page.waitForSelector(`#${dialog}[open]`);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(`#${dialog}[open]`, { state: "detached" });
+  }
+  await page.close();
+}
+
 async function testHeldPawn(browser) {
   const page = await browser.newPage();
   await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
@@ -213,6 +258,11 @@ async function test(browser) {
   const destination = '[data-square="54"]';
   const rotate = () => page.setViewportSize({ width: 360, height: 640 });
   await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
+  for (const [width, height] of [[375, 667], [844, 390], [1024, 768], [375, 667]]) {
+    await page.setViewportSize({ width, height });
+    assert.equal(await page.locator(".modes button:visible").count(), 2);
+    assert.equal(await page.locator(".brand").isVisible(), true);
+  }
   await testSettings(page);
   await tap("[data-open=analysis]");
   await page.waitForSelector(".board-arrows polygon");
@@ -475,6 +525,7 @@ async function test(browser) {
     const options = engine === chromium && process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {};
     const browser = await engine.launch(options);
     try {
+      await testDashboard(browser);
       await testHeldPawn(browser);
       await testReviewNavigation(browser);
       await test(browser);

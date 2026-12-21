@@ -118,10 +118,160 @@ main::before {
 }
 .modes button:hover, .modes button:focus-visible { background: rgba(229, 184, 75, 0.14); color: #fff }
 .modes svg { color: var(--gold); width: 1.25em; height: 1.25em }
-.modes svg:last-child { margin-left: auto; width: 1.05em; opacity: .78 }
+.modes [data-open] svg:last-child { margin-left: auto; width: 1.05em; opacity: .78 }
 .modes::after { content: ""; display: block; height: 1px; margin: 2px 5%; background: rgba(255, 255, 255, 0.12) }
 .modes { display: flex; flex-direction: column }
-.modes button:last-child { order: 1 }
+.modes :where([data-open="analysis"]) { order: 1 }
+.hero-frame { display: contents }
+.desktop-only { display: none }
+
+/* Keep the full-screen menu on touch devices and in compact windows. */
+@media (min-width: 761px) and (min-height: 521px) and (pointer: fine) {
+  main {
+    --rail: clamp(156px, 15vw, 320px);
+    --menu-width: min(calc(var(--rail) * .8), 25dvh);
+    --logo-width: min(calc(var(--rail) * .73), 22dvh);
+    --trim: linear-gradient(115deg, #ffd359, #824706 22%, #ffb21a 37%, #653506 61%, #ffce55 86%, #a45b00);
+    height: 100dvh;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: var(--rail);
+    place-content: center start;
+    justify-items: center;
+    padding: 0;
+    gap: 5.5dvh;
+    background: linear-gradient(105deg, #010101, #110c07 60%, #030201);
+  }
+  main::before { content: none }
+  .hero-frame {
+    --scene-x: max(100%, 50% - 2vw);
+    --scene-color: saturate(1.15) contrast(1.06) sepia(.08);
+    display: block;
+    position: absolute;
+    inset: 0 0 0 var(--rail);
+    border: 1px solid transparent;
+    border-right: 0;
+    background: linear-gradient(#040303, #130b06) padding-box, var(--trim) border-box;
+    box-shadow: 0 0 12px #cd74052b;
+  }
+  .hero {
+    z-index: auto;
+    object-position: 50% 22%;
+    filter: var(--scene-color);
+  }
+  /* On taller displays extend the foreground below the wizard, keeping the full hat in view. */
+  @media (max-aspect-ratio: 19/10) {
+    .hero-frame { container-type: size; --scene-height: 86cqh }
+    .hero {
+      top: 3%;
+      height: var(--scene-height);
+      object-position: var(--scene-x) center;
+      mask-image: linear-gradient(transparent, black 6%, black 89%, transparent 92%);
+    }
+    .hero-frame::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: url(../../../assets/hero-scene.png) var(--scene-x) bottom / calc(2 * var(--scene-height)) 196% no-repeat;
+      mask-image: linear-gradient(transparent 70%, black 80%, #0006);
+      filter: var(--scene-color);
+    }
+  }
+  .hero-frame::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 100% 18%, #070100eb, transparent 22%),
+      linear-gradient(90deg, #08030055, transparent 15%, transparent 88%, #08030055);
+  }
+  .dash-settings {
+    top: 3.5dvh;
+    right: 1.8vw;
+    width: clamp(44px, 3.8vw, 80px);
+    height: clamp(42px, 6.2dvh, 74px);
+    padding: 0;
+    border-color: #c38a32;
+    border-radius: .95vw;
+    background: #100d09e6;
+  }
+  .dash-settings svg { width: 60%; height: 60%; color: #ffcd5c }
+  .brand, .dash-settings span, .modes [data-open] svg:not(.desktop-only), .modes::after { display: none }
+  /* Stack the emblem and wordmark from the original horizontal logo. */
+  .stacked-brand {
+    display: block;
+    position: relative;
+    width: var(--logo-width);
+    aspect-ratio: 1 / .76;
+    background: url(../../../assets/infinitumlogo.png) right bottom / 132% auto no-repeat;
+  }
+  .stacked-brand::before {
+    content: "";
+    position: absolute;
+    bottom: calc(var(--logo-width) * .29);
+    left: 34%;
+    width: 32%;
+    background: url(../../../assets/infinitumlogo.png) left top / 470% auto no-repeat;
+    aspect-ratio: .675;
+  }
+  .stacked-brand::after {
+    content: "";
+    position: absolute;
+    bottom: -2.75dvh;
+    left: 22%;
+    width: 56%;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, #ffbf36, transparent);
+  }
+  .modes {
+    --menu-inset: clamp(4px, .7dvh, 8px);
+    --menu-radius: clamp(16px, 1.55vw, 28px);
+    display: grid;
+    grid-template-rows: 25% 26% 22% 27%;
+    width: var(--menu-width);
+    height: min(67dvh, calc(var(--menu-width) * 3.65));
+    padding: var(--menu-inset);
+    border: 1px solid transparent;
+    border-radius: var(--menu-radius);
+    background: linear-gradient(#100d09, #090705) padding-box,
+      linear-gradient(145deg, #a8752f, #493117 35%, #815619 80%, #bb832b) border-box;
+    box-shadow: 0 4px 22px #f48c0710;
+  }
+  .modes button {
+    order: 0;
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    padding: 0;
+    gap: clamp(4px, 1dvh, 12px);
+    color: #fff;
+    font-size: clamp(15px, min(1.28vw, 2.55dvh), 28px);
+    font-weight: 500;
+    letter-spacing: -.01em;
+    line-height: 1.18;
+    border-radius: calc(var(--menu-radius) - var(--menu-inset));
+    border: 1px solid transparent;
+  }
+  .modes button span { max-width: 5em }
+  .modes button svg { display: block; flex: none; width: 2.45em; height: 2.1em }
+  .modes button:disabled { display: flex; cursor: default; background: none; color: #ddd7cd }
+  .modes button:disabled svg { opacity: .9 }
+  .modes button:disabled::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    width: 54%;
+    height: 1px;
+    background: linear-gradient(90deg, #5c452855, #886433, #5c452855);
+  }
+  .modes small { font-size: max(11px, .68em); color: #ffc65c; letter-spacing: .02em; margin-top: -.28em }
+  .modes button:focus-visible:not(:hover) { background: none }
+  .modes button:enabled:hover {
+    background: linear-gradient(135deg, #54300e, #221607 60%, #160f07) padding-box,
+      linear-gradient(135deg, #ffdf86, #ffad29 24%, #9c6123 80%, #cd9432) border-box;
+    box-shadow: inset 0 1px 7px #ffbc4026, 0 0 10px #ff9f0021;
+  }
+}
 dialog {
   border: 1px solid var(--line);
   background: var(--panel);
