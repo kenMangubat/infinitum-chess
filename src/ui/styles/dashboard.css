@@ -51,35 +51,21 @@ button:where(:not([data-index])):hover { color: var(--ink); background: var(--ho
 main {
   position: relative;
   isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 24px;
+  overflow: hidden;
   min-height: 100vh;
   min-height: 100dvh;
-  padding: clamp(18px, 4vh, 56px) clamp(18px, 4vw, 80px) clamp(24px, 7vh, 90px);
-  background: #07101a;
-}
-.brand {
-  width: clamp(172px, 18vw, 260px);
-  height: auto;
-  filter: drop-shadow(0 2px 5px #000);
+  background: #030201;
 }
 .dash-settings {
   position: absolute;
-  top: clamp(18px, 4vh, 56px);
-  right: clamp(18px, 4vw, 80px);
-  padding: 10px 15px;
-  background: rgba(32, 30, 27, 0.86);
-  border: 1px solid rgba(229, 184, 75, 0.32);
-  border-radius: 12px;
+  padding: 0;
+  border: 1px solid #e6a840;
   color: var(--ink);
   font-size: 14px;
   backdrop-filter: blur(12px);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
 }
-.dash-settings svg { width: 18px; height: 18px; color: var(--gold) }
+.dash-settings span { display: none }
 .dash-settings:hover, .dash-settings:focus-visible { background: rgba(46, 43, 39, 0.94); border-color: var(--gold); color: #fff }
 .hero {
   position: absolute;
@@ -87,45 +73,116 @@ main {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  object-position: 50% 35%;
   z-index: -2;
 }
-main::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background: linear-gradient(rgba(16, 15, 13, 0.52), transparent 24%, transparent 56%, rgba(16, 15, 13, 0.72));
-}
-.modes {
-  width: clamp(290px, 24vw, 330px);
-  padding: 6px;
-  background: rgba(30, 28, 25, 0.9);
-  border: 1px solid rgba(229, 184, 75, 0.36);
-  border-radius: 16px;
-  backdrop-filter: blur(14px);
-  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.48);
-}
-.modes button {
-  width: 100%;
-  padding: clamp(15px, 1.6vw, 23px) 5%;
-  justify-content: flex-start;
-  gap: .75em;
-  color: var(--ink);
-  font-size: clamp(18px, 1.6vw, 22px);
-  letter-spacing: -.02em;
-  border-radius: 11px;
-}
-.modes button:hover, .modes button:focus-visible { background: rgba(229, 184, 75, 0.14); color: #fff }
-.modes svg { color: var(--gold); width: 1.25em; height: 1.25em }
-.modes [data-open] svg:last-child { margin-left: auto; width: 1.05em; opacity: .78 }
-.modes::after { content: ""; display: block; height: 1px; margin: 2px 5%; background: rgba(255, 255, 255, 0.12) }
-.modes { display: flex; flex-direction: column }
-.modes :where([data-open="analysis"]) { order: 1 }
-.hero-frame { display: contents }
-.desktop-only { display: none }
+.modes { display: grid; backdrop-filter: blur(14px) }
+.modes button { padding: 0; flex-direction: column }
+.modes button:disabled { cursor: default; background: none }
 
-/* Keep the full-screen menu on touch devices and in compact windows. */
+/* Touch devices and compact windows */
+@media not all and (min-width: 761px) and (min-height: 521px) and (pointer: fine) {
+  .desktop-only { display: none }
+  .hero-frame { display: contents }
+  main {
+    --header-top: max(4dvh, env(safe-area-inset-top) + 8px);
+    --edge: clamp(16px, 5vw, 40px);
+    --nav-font: clamp(11px, 3.15vw, 15px);
+  }
+  .brand {
+    position: absolute;
+    top: var(--header-top);
+    left: max(var(--edge), env(safe-area-inset-left));
+    width: clamp(120px, 37vw, 200px);
+    height: auto;
+    filter: drop-shadow(0 2px 5px #000);
+  }
+  .dash-settings {
+    top: var(--header-top);
+    right: max(var(--edge), env(safe-area-inset-right));
+    width: clamp(44px, 10vw, 54px);
+    aspect-ratio: 1;
+    background: #2c1d10cc;
+    border-radius: 50%;
+  }
+  .dash-settings svg { width: 54%; height: 54%; color: #fff3dd }
+  .hero {
+    object-position: center 30%;
+    mask-image: linear-gradient(#0008, black 25%, black 68%, #0004);
+  }
+  @media (max-aspect-ratio: 4/5) {
+    .hero {
+      object-position: center 22%;
+      mask-image: linear-gradient(black 66%, #0005);
+    }
+  }
+  @media (max-height: 520px) and (orientation: landscape) {
+    main { --nav-font: 12px }
+    .brand { width: min(32vw, 138px) }
+  }
+  .modes {
+    position: absolute;
+    left: max(2.5vw, env(safe-area-inset-left));
+    right: max(2.5vw, env(safe-area-inset-right));
+    bottom: max(2.6dvh, env(safe-area-inset-bottom) + 8px);
+    margin-inline: auto;
+    max-width: 580px;
+    font-size: var(--nav-font);
+    height: calc(5em + 14px);
+    padding-inline: .55em;
+    grid-template-columns: repeat(4, 1fr) 1.22fr;
+    border: 1px solid #b67c31;
+    border-radius: 100px;
+    background: linear-gradient(#19130fc9, #080705e6);
+    box-shadow: inset 0 1px 0 #ffcf7266, 0 5px 20px #000b, 0 0 12px #ff920026;
+  }
+  .modes > * {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    padding-bottom: .45em;
+    border-radius: inherit;
+    color: #e3dcd3;
+    font-size: inherit;
+    font-weight: 400;
+    line-height: 1.1;
+    text-decoration: none;
+  }
+  .modes [data-open="analysis"] { order: 1 }
+  .modes button:last-child { order: 2 }
+  .modes svg { width: 2.15em; height: 1.85em }
+  .modes svg [stroke] { stroke: currentColor }
+  .modes button:disabled { color: #c2bbb2 }
+  .modes small {
+    position: absolute;
+    top: calc(50% + 1.75em + 4px);
+    font-size: .76em;
+    color: #ffce75;
+  }
+  .modes [aria-current] {
+    color: white;
+    background: radial-gradient(ellipse, #ff980048, transparent 72%);
+  }
+  .modes [aria-current] svg { color: #ffc134; filter: drop-shadow(0 0 7px #ff9700) }
+  .modes [aria-current]::before, .modes [aria-current]::after {
+    content: "";
+    position: absolute;
+    width: 40%;
+    height: 2px;
+    border-radius: 50%;
+    background: #fff3ad;
+    box-shadow: 0 0 6px 2px #ffb000, 0 0 16px 3px #ff8c00;
+  }
+  .modes [aria-current]::before { top: -1px }
+  .modes [aria-current]::after { bottom: -1px }
+  .modes button:hover { background: none }
+  .modes > :focus-visible { outline: 2px solid #ffc65c; outline-offset: -4px }
+  .modes button:enabled:active { color: #ffce75 }
+}
+
+/* Desktop sidebar */
 @media (min-width: 761px) and (min-height: 521px) and (pointer: fine) {
   main {
     --rail: clamp(156px, 15vw, 320px);
@@ -142,7 +199,6 @@ main::before {
     gap: 5.5dvh;
     background: linear-gradient(105deg, #010101, #110c07 60%, #030201);
   }
-  main::before { content: none }
   .hero-frame {
     --scene-x: max(100%, 50% - 2vw);
     --scene-color: saturate(1.15) contrast(1.06) sepia(.08);
@@ -190,13 +246,12 @@ main::before {
     right: 1.8vw;
     width: clamp(44px, 3.8vw, 80px);
     height: clamp(42px, 6.2dvh, 74px);
-    padding: 0;
     border-color: #c38a32;
     border-radius: .95vw;
     background: #100d09e6;
   }
   .dash-settings svg { width: 60%; height: 60%; color: #ffcd5c }
-  .brand, .dash-settings span, .modes [data-open] svg:not(.desktop-only), .modes::after { display: none }
+  .brand, .modes .mobile-only { display: none }
   /* Stack the emblem and wordmark from the original horizontal logo. */
   .stacked-brand {
     display: block;
@@ -226,7 +281,6 @@ main::before {
   .modes {
     --menu-inset: clamp(4px, .7dvh, 8px);
     --menu-radius: clamp(16px, 1.55vw, 28px);
-    display: grid;
     grid-template-rows: 25% 26% 22% 27%;
     width: var(--menu-width);
     height: min(67dvh, calc(var(--menu-width) * 3.65));
@@ -238,11 +292,7 @@ main::before {
     box-shadow: 0 4px 22px #f48c0710;
   }
   .modes button {
-    order: 0;
     position: relative;
-    flex-direction: column;
-    justify-content: center;
-    padding: 0;
     gap: clamp(4px, 1dvh, 12px);
     color: #fff;
     font-size: clamp(15px, min(1.28vw, 2.55dvh), 28px);
@@ -254,7 +304,7 @@ main::before {
   }
   .modes button span { max-width: 5em }
   .modes button svg { display: block; flex: none; width: 2.45em; height: 2.1em }
-  .modes button:disabled { display: flex; cursor: default; background: none; color: #ddd7cd }
+  .modes button:disabled { color: #ddd7cd }
   .modes button:disabled svg { opacity: .9 }
   .modes button:disabled::before {
     content: "";
@@ -1122,10 +1172,6 @@ button[hidden], .move-menu[hidden] { display: none }
   .board-customizer { grid-template-columns: minmax(0, 1fr) 36%; gap: 0 16px }
   .theme-preview-wrap { grid-area: 1 / 2 / 3 / 3; margin: 0 }
 }
-@media (max-width: 640px) {
-  .dash-settings span { display: none }
-  .dash-settings { padding: 10px }
-}
 .board .last-move, #theme-preview .last-move { box-shadow: inset 0 0 0 3px #ffdb69 }
 .celebration { position: absolute; inset: 0; overflow: hidden; pointer-events: none }
 .celebration i {
@@ -1968,23 +2014,10 @@ body:has(#preview.analysis[open]) { overflow: hidden }
   #preview.bot-game .clock img { width: 24px; height: 24px }
   #preview.bot-game .clock-time { font-size: 20px }
 }
-@media (max-width: 760px) {
-  .brand { width: min(42vw, 20dvh, 180px) }
-  .modes { width: min(100%, 290px); align-self: center }
-  main::before { background: linear-gradient(rgba(16, 15, 13, 0.66), transparent 22%, transparent 45%, rgba(16, 15, 13, 0.88)) }
-}
-@media (max-width: 760px) and (orientation: portrait) {
-  main { padding-top: max(10px, 2dvh) }
-}
 @media (max-width: 480px) {
   body { font-size: 14px }
-  .modes button { font-size: 17px }
 }
 @media (max-height: 520px) and (min-width: 460px) {
-  main { padding: 12px 18px; gap: 12px }
-  .brand { width: 136px }
-  .modes { width: min(48vw, 290px); align-self: flex-start }
-  .modes button { padding: 10px 4%; font-size: 15px }
   #setup[open] {
     display: grid;
     grid-template-columns: 1fr 1.15fr;

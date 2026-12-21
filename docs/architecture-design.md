@@ -2,7 +2,7 @@
 
 **Status** — Local application with a C++20 analysis engine. The original roadmap below includes proposals that have not been implemented. Section 6.3 describes the running engine.
 
-The dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. On PCs with a fine primary pointer and a viewport of at least 761 × 521 CSS pixels, a gold sidebar sits beside the framed artwork (`assets/hero-scene.png`). Play vs Computer and Analysis Board open the existing modes. Study and Multiplayer are disabled placeholders, with “Coming soon” under Multiplayer. Touch devices and compact windows retain the full-screen artwork and two-mode menu. Settings stays in the upper right on both layouts.
+The dashboard runs directly from `index.html` with local CSS, JavaScript and SVG illustrations. On PCs with a fine primary pointer and a viewport of at least 761 × 521 CSS pixels, a gold sidebar sits beside the framed artwork (`assets/hero-scene.png`). Touch devices and compact windows use a floating bottom bar with Home highlighted. Play opens computer setup and Analysis opens the analysis board. Study and Multiplayer are disabled, with “Coming soon” under Multiplayer. The bar respects the device's safe area. Tall mobile screens use `assets/hero-portrait.png`, a portrait adaptation of the wide artwork. Settings stays in the upper right on both layouts.
 
 Settings opens from the dashboard or either board. Search jumps to a matching option. Changes, including **Reset defaults**, stay in the preview until **Save** applies them and stores them in `localStorage` under `infinitum-settings`. **Cancel** discards the draft.
 

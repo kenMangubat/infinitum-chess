@@ -258,11 +258,25 @@ async function test(browser) {
   const destination = '[data-square="54"]';
   const rotate = () => page.setViewportSize({ width: 360, height: 640 });
   await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
-  for (const [width, height] of [[375, 667], [844, 390], [1024, 768], [375, 667]]) {
+  for (const [width, height] of [[320, 450], [390, 844], [568, 260], [844, 390], [1024, 768], [375, 667]]) {
     await page.setViewportSize({ width, height });
-    assert.equal(await page.locator(".modes button:visible").count(), 2);
+    const nav = page.locator(".modes");
+    const bar = await nav.boundingBox();
+    assert.ok(bar.x > 0 && bar.x + bar.width < width && bar.y > height / 2 && bar.y + bar.height < height);
+    const items = await nav.locator(":scope > *").evaluateAll(elements => elements.map(el => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x, label: el.innerText.trim().split(/\s/)[0],
+        tappable: width >= 44 && height >= 44 && el.contains(document.elementFromPoint(x + width / 2, y + height / 2)) };
+    }));
+    assert.deepEqual(items.sort((a, b) => a.x - b.x).map(item => item.label),
+      ["Home", "Play", "Study", "Analysis", "Multiplayer"]);
+    assert.ok(items.every(item => item.tappable));
+    assert.equal(await nav.locator("button:disabled").count(), 2);
+    assert.equal(await nav.locator("small").innerText(), "Coming soon");
     assert.equal(await page.locator(".brand").isVisible(), true);
   }
+  await tap('.modes [aria-current="page"]');
+  assert.equal(await page.locator("dialog[open]").count(), 0);
   await testSettings(page);
   await tap("[data-open=analysis]");
   await page.waitForSelector(".board-arrows polygon");

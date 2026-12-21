@@ -83,24 +83,31 @@
     </symbol>
   </svg>
   <main aria-label="Dashboard">
-    <div class="hero-frame" aria-hidden="true">
+    <picture class="hero-frame" aria-hidden="true">
+      <source media="(max-aspect-ratio: 4/5) and (max-width: 760px), (max-aspect-ratio: 4/5) and (pointer: coarse)" srcset="assets/hero-portrait.png">
       <img class="hero" src="assets/hero-scene.png" width="1774" height="887" alt="">
-    </div>
+    </picture>
     <img class="brand" src="assets/infinitumlogo.png" width="320" height="100" alt="Chess Infinitum">
     <div class="desktop-only stacked-brand" role="img" aria-label="Chess Infinitum"></div>
     <button class="dash-settings" data-open="settings" aria-label="Settings" title="Settings">
       <svg aria-hidden="true"><use href="#gear"/></svg><span>Settings</span>
     </button>
-    <section class="modes" aria-label="Game modes">
+    <nav class="modes" aria-label="Game modes">
+      <a class="mobile-only" href="#dashboard" aria-current="page">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" stroke="none" d="M1 11 11 2a1.5 1.5 0 0 1 2 0l10 9a1 1 0 0 1-.7 1.8H20v8a1 1 0 0 1-1 1h-5v-7h-4v7H5a1 1 0 0 1-1-1v-8H1.7A1 1 0 0 1 1 11Z"/>
+        </svg>
+        Home
+      </a>
       <button data-open="setup">
-        <svg class="desktop-only" viewBox="0 0 56 48" aria-hidden="true">
+        <svg viewBox="0 0 56 48" aria-hidden="true">
           <g stroke="url(#menu-gold)" stroke-width="3.4">
             <path d="M19 8C10 6 6 11 4 23L2.5 35C2 42 9 44 14 39L20 33H36L42 39C47 44 54 42 53.5 35L52 23C50 11 46 6 37 8L33 10H23Z"/>
             <path d="M13 21h10m-5-5v10"/>
           </g>
           <path stroke="#ffc851" stroke-width="4" d="M39 16h.1M34 21h.1M44 21h.1M39 26h.1"/>
         </svg>
-        <svg aria-hidden="true"><use href="#computer"/></svg><span>Play vs Computer</span><svg aria-hidden="true"><use href="#arrow"/></svg>
+        <span>Play<span class="desktop-only"> vs Computer</span></span>
       </button>
       <button data-open="analysis">
         <svg class="desktop-only" viewBox="0 0 56 48" aria-hidden="true">
@@ -109,22 +116,25 @@
             <path stroke-linecap="square" d="M36 33 49 45M17 26v-5m6 5v-9m6 9V13"/>
           </g>
         </svg>
-        <svg aria-hidden="true"><use href="#chart"/></svg><span>Analysis Board</span><svg aria-hidden="true"><use href="#arrow"/></svg>
+        <svg class="mobile-only" viewBox="0 0 56 48" aria-hidden="true">
+          <path stroke-width="3" d="M7 44V25h8v19ZM24 44V4h8v40ZM41 44V17h8v27Z"/>
+        </svg>
+        <span>Analysis<span class="desktop-only"> Board</span></span>
       </button>
-      <button class="desktop-only" type="button" disabled>
+      <button type="button" disabled>
         <svg viewBox="0 0 56 48" aria-hidden="true">
           <path stroke="url(#menu-gold)" stroke-width="3.4" d="M28 44Q17 36 3 41V7Q17 1 28 9Q39 1 53 7V41Q39 36 28 44V9"/>
         </svg>
         Study
       </button>
-      <button class="desktop-only" type="button" disabled>
+      <button type="button" disabled>
         <svg viewBox="0 0 56 48" aria-hidden="true">
           <path stroke="url(#menu-gold)" stroke-width="3.4" d="M30 14a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM3 43v-3c0-20 36-20 36 0v3M35 10a8 8 0 1 1 8 14M41 29q12 2 12 14"/>
         </svg>
         Multiplayer
         <small>Coming soon</small>
       </button>
-    </section>
+    </nav>
   </main>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row">
