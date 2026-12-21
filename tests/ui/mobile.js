@@ -370,7 +370,17 @@ async function test(browser) {
   assert.deepEqual(await sections.locator("strong").allTextContents(),
     ["Getting Started", "Learn the Pieces", "Rules & Mechanics", "Interactive Lessons"]);
   assert.equal(await sections.locator("svg:visible").count(), 4);
-  assert.equal(await page.locator("#study > button:disabled").count(), 2);
+  assert.equal(await page.locator("#study > button:disabled").count(), 0);
+  await tap('[data-open="mechanics"]');
+  const topics = page.locator("#mechanics[open] > button:disabled");
+  assert.deepEqual(await topics.locator("strong").allTextContents(), [
+    "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
+    "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
+  ]);
+  assert.equal(await topics.locator("svg").count(), 10);
+  await topics.last().scrollIntoViewIfNeeded();
+  await tap("#mechanics .row button");
+  assert.equal(await page.locator("#study[open]").count(), 1);
   await tap('[data-open="introduction"]');
   const lesson = page.locator("#introduction[open]");
   assert.equal(await lesson.locator("dt").count(), 4);
@@ -384,6 +394,14 @@ async function test(browser) {
   await page.waitForSelector("#study-board:empty", { state: "attached" });
   await testPieceLessons(page);
   await tap("#study .row button");
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  await tap('[data-open="study"]');
+  await tap("#interactive-lessons");
+  await page.waitForSelector("#preview[open]");
+  assert.equal(await page.locator("#study[open]").count(), 0);
+  assert.equal(await page.locator("#preview-title").textContent(), "Analysis Board");
+  assert.equal(await page.locator("#analysis-engine").isVisible(), true);
+  await tap(close);
   assert.equal(await page.locator("dialog[open]").count(), 0);
   await testSettings(page);
   await tap("[data-open=analysis]");

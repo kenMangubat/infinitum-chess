@@ -394,7 +394,7 @@ p { color: var(--muted); margin-top: 9px }
 .primary:disabled { opacity: .45; cursor: default; box-shadow: none }
 dialog { width: min(94%, 440px); padding: 24px }
 dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px) }
-#study, #introduction, #pieces {
+.study-menu, #introduction, #pieces {
   width: min(94%, 640px);
   max-height: 92dvh;
   --study-inset: clamp(14px, 4vw, 28px);
@@ -402,8 +402,8 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   background: #100e0b;
   border-color: #8c6026;
 }
-#introduction, #pieces, #study .row { padding-inline: var(--study-inset) }
-:is(#study, #introduction, #pieces) .row {
+#introduction, #pieces, .study-menu .row { padding-inline: var(--study-inset) }
+:is(.study-menu, #introduction, #pieces) .row {
   position: sticky;
   z-index: 1;
   top: 0;
@@ -411,9 +411,9 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   background: inherit;
   border-bottom: 1px solid #60431f;
 }
-#study-title { font-size: 24px }
-:is(#study, #introduction, #pieces) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
-#study > button {
+.study-menu h2 { font-size: 24px }
+:is(.study-menu, #introduction, #pieces) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
+.study-menu > button {
   width: 100%;
   gap: clamp(10px, 2vw, 16px);
   padding: 16px var(--study-inset);
@@ -425,9 +425,9 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   border-radius: 0;
   opacity: 1;
 }
-#study > button:disabled { cursor: default }
-#study > button:enabled:is(:hover, :focus-visible) { background: #271d10 }
-#study > button:enabled strong, #introduction small { color: #ffce72 }
+.study-menu > button:disabled { cursor: default }
+.study-menu > button:enabled:is(:hover, :focus-visible) { background: #271d10 }
+.study-menu > button:enabled strong, #introduction small { color: #ffce72 }
 #introduction, #pieces { width: min(95%, 960px) }
 #introduction small { font-weight: 600; letter-spacing: .06em }
 #introduction h2 { margin-top: 4px; font-size: clamp(18px, 3vw, 25px) }
@@ -544,9 +544,10 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   #practice-modes button, .piece-navigation button { font-size: 12px }
   .practice-key { gap: 10px; font-size: 12px }
 }
-#study > button + button { border-top: 1px solid #30291e }
-#study strong { display: block; font-size: 1.15em; color: #fff9ef; margin-bottom: 3px }
-#study > button svg {
+#mechanics > button { padding-block: 10px; line-height: 1.35 }
+.study-menu > button + button { border-top: 1px solid #30291e }
+.study-menu strong { display: block; font-size: 1.15em; color: #fff9ef; margin-bottom: 3px }
+.study-menu > button svg {
   width: clamp(42px, 10vw, 54px);
   height: auto;
   aspect-ratio: 1;
@@ -557,7 +558,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   border: 1px solid #805827;
   border-radius: 13px;
 }
-#study > button::after {
+.study-menu > button::after {
   content: "";
   width: 7px;
   height: 7px;

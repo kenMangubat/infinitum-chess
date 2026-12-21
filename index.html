@@ -136,7 +136,7 @@
       </button>
     </nav>
   </main>
-  <dialog id="study" aria-labelledby="study-title">
+  <dialog id="study" class="study-menu" aria-labelledby="study-title">
     <div class="row"><h2 id="study-title">Study</h2></div>
     <button data-open="introduction">
       <svg aria-hidden="true"><use href="#book-icon"/></svg>
@@ -146,15 +146,58 @@
       <svg aria-hidden="true"><use href="#crown"/></svg>
       <span><strong>Learn the Pieces</strong>Piece movement, capturing, special abilities, and piece values.</span>
     </button>
-    <button disabled>
+    <button data-open="mechanics">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M6 3h12a2 2 0 0 1 2 2v11M8 8H3V5a2.5 2.5 0 0 1 5 0v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3H12v3a2 2 0 0 1-2 2M12 7h4m-4 4h4"/>
       </svg>
       <span><strong>Rules &amp; Mechanics</strong>Game rules, special moves, Infinitum zones, and winning conditions.</span>
     </button>
-    <button disabled>
+    <button id="interactive-lessons">
       <svg aria-hidden="true"><use href="#gamepad-icon"/></svg>
-      <span><strong>Interactive Lessons</strong>Practice moving pieces on an interactive chessboard.</span>
+      <span><strong>Interactive Lessons</strong>Practice moving pieces on the Analysis Board.</span>
+    </button>
+  </dialog>
+  <dialog id="mechanics" class="study-menu" aria-labelledby="mechanics-title">
+    <div class="row"><h2 id="mechanics-title">Rules &amp; Mechanics</h2></div>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#board-icon"/></svg>
+      <span><strong>Infinitum Squares</strong>Find the four squares in each side’s zone.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M3 8V3h5M3 3l5 5m8 0 5-5m-5 0h5v5M3 16v5h5m-5 0 5-5m8 0 5 5m0-5v5h-5"/></svg>
+      <span><strong>Projection Mechanics</strong>See how empty squares extend a piece’s reach and blockers limit it.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 4-9-3-3h6l5 12M2 16q10-3 20 0-10 4-20 0Zm6 5 4-1 4 1"/></svg>
+      <span><strong>Wizard Mechanics</strong>Explore how the Wizard moves and which pieces can capture it.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="4"/><path d="M7 11h10M9 11q0 5-4 7v3h14v-3q-4-2-4-7"/></svg>
+      <span><strong>Pawn Rules</strong>Compare first moves, later advances and diagonal captures.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 19 6m-8 0h8v8M5 5v2m0 4v2m8 7h2m4 0h2"/></svg>
+      <span><strong>En Passant</strong>Intercept a pawn after a two- or three-square advance.</span>
+    </button>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#crown"/></svg>
+      <span><strong>Pawn Promotion</strong>Find the last playable square on each file and explore promotion choices.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h4v4h2V3h4v4h2V3h4v7l-3 2v5l2 2v2H5v-2l2-2v-5l-3-2ZM7 12h10M7 17h10"/></svg>
+      <span><strong>Castling</strong>Compare short, very long and mini long castling.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v7M9 5h6m-3 6C7 5 0 10 5 16l2 2h10l2-2c5-6-2-11-7-5ZM7 21h10"/></svg>
+      <span><strong>Check and Checkmate</strong>Identify threats to the King and look for an escape.</span>
+    </button>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#flag"/></svg>
+      <span><strong>King Capture</strong>See how capturing the opposing King ends the game.</span>
+    </button>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#draw-icon"/></svg>
+      <span><strong>Draw Conditions</strong>Explore stalemate, repeated positions and bare Kings.</span>
     </button>
   </dialog>
   <dialog id="introduction" aria-labelledby="introduction-title">

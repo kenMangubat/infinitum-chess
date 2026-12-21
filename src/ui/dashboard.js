@@ -2133,8 +2133,13 @@ function openPieceLesson() {
   dialog.showModal();
 }
 
+const study = document.querySelector("#study");
 const studyBoard = document.querySelector("#study-board");
 document.querySelector("#introduction").addEventListener("close", () => studyBoard.replaceChildren());
+document.querySelector("#interactive-lessons").onclick = () => {
+  study.close();
+  openBoard();
+};
 
 for (const button of document.querySelectorAll("[data-open]")) {
   button.onclick = () => {

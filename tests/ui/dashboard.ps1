@@ -84,6 +84,10 @@ if (!$ui.Contains('variations?.slice(0, options.lines)') -or
 if (!$ui.Contains('flipped = player === "Black"') -or !$ui.Contains('if (target === "analysis") return openBoard()')) {
     throw "Analysis must open White-side up independently of the bot setup"
 }
+if (!$html.Contains('id="interactive-lessons"') -or
+    $ui -notmatch '(?s)querySelector\("#interactive-lessons"\)\.onclick = \(\) => \{\s*study\.close\(\);\s*openBoard\(\);') {
+    throw "Expected Interactive Lessons to close Study and open the Analysis Board"
+}
 foreach ($id in "game-confirm", "keep-playing", "confirm-action", "offer-draw", "resign", "game-result", "play-again", "rematch", "analyze-game", "choose-bot", "review-game") {
     if (!$html.Contains('id="' + $id + '"') -or !$ui.Contains('querySelector("#' + $id + '")')) {
         throw "Missing game control $id"
