@@ -143,7 +143,7 @@ async function testDashboard(browser) {
   for (const [width, height] of [[761, 521], [1024, 768], [1366, 620], [1366, 685], [1672, 941]]) {
     await page.setViewportSize({ width, height });
     assert.equal(await modes.count(), 4);
-    assert.equal(await modes.nth(2).isDisabled(), true);
+    assert.equal(await modes.nth(2).isEnabled(), true);
     assert.equal(await modes.nth(3).isDisabled(), true);
     assert.match(await modes.nth(2).innerText(), /Study/);
     assert.match(await modes.nth(3).innerText(), /Multiplayer\s+Coming soon/);
@@ -166,13 +166,13 @@ async function testDashboard(browser) {
   const highlights = () => modes.evaluateAll(buttons =>
     buttons.map(button => getComputedStyle(button).backgroundImage !== "none"));
   assert.deepEqual(await highlights(), [false, false, false, false]);
-  for (const index of [0, 1]) {
+  for (const index of [0, 1, 2]) {
     await modes.nth(index).hover();
-    assert.deepEqual(await highlights(), [index === 0, index === 1, false, false]);
+    assert.deepEqual(await highlights(), [index === 0, index === 1, index === 2, false]);
     await page.mouse.move(800, 400);
     assert.deepEqual(await highlights(), [false, false, false, false]);
   }
-  for (const [control, dialog] of [["settings", "settings"], ["setup", "setup"], ["analysis", "preview"]]) {
+  for (const [control, dialog] of [["study", "study"], ["settings", "settings"], ["setup", "setup"], ["analysis", "preview"]]) {
     await page.click(`main [data-open="${control}"]`);
     await page.waitForSelector(`#${dialog}[open]`);
     await page.keyboard.press("Escape");
@@ -271,11 +271,18 @@ async function test(browser) {
     assert.deepEqual(items.sort((a, b) => a.x - b.x).map(item => item.label),
       ["Home", "Play", "Study", "Analysis", "Multiplayer"]);
     assert.ok(items.every(item => item.tappable));
-    assert.equal(await nav.locator("button:disabled").count(), 2);
+    assert.equal(await nav.locator("button:disabled").count(), 1);
     assert.equal(await nav.locator("small").innerText(), "Coming soon");
     assert.equal(await page.locator(".brand").isVisible(), true);
   }
   await tap('.modes [aria-current="page"]');
+  assert.equal(await page.locator("dialog[open]").count(), 0);
+  await tap('[data-open="study"]');
+  const sections = page.locator("#study[open] > button:disabled");
+  assert.deepEqual(await sections.locator("strong").allTextContents(),
+    ["Getting Started", "Learn the Pieces", "Rules & Mechanics", "Interactive Lessons"]);
+  assert.equal(await sections.locator("svg:visible").count(), 4);
+  await tap("#study .row button");
   assert.equal(await page.locator("dialog[open]").count(), 0);
   await testSettings(page);
   await tap("[data-open=analysis]");

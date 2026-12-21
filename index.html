@@ -100,7 +100,7 @@
         Home
       </a>
       <button data-open="setup">
-        <svg viewBox="0 0 56 48" aria-hidden="true">
+        <svg id="gamepad-icon" viewBox="0 0 56 48" aria-hidden="true">
           <g stroke="url(#menu-gold)" stroke-width="3.4">
             <path d="M19 8C10 6 6 11 4 23L2.5 35C2 42 9 44 14 39L20 33H36L42 39C47 44 54 42 53.5 35L52 23C50 11 46 6 37 8L33 10H23Z"/>
             <path d="M13 21h10m-5-5v10"/>
@@ -121,8 +121,8 @@
         </svg>
         <span>Analysis<span class="desktop-only"> Board</span></span>
       </button>
-      <button type="button" disabled>
-        <svg viewBox="0 0 56 48" aria-hidden="true">
+      <button type="button" data-open="study">
+        <svg id="book-icon" viewBox="0 0 56 48" aria-hidden="true">
           <path stroke="url(#menu-gold)" stroke-width="3.4" d="M28 44Q17 36 3 41V7Q17 1 28 9Q39 1 53 7V41Q39 36 28 44V9"/>
         </svg>
         Study
@@ -136,6 +136,27 @@
       </button>
     </nav>
   </main>
+  <dialog id="study" aria-labelledby="study-title">
+    <div class="row"><h2 id="study-title">Study</h2></div>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#book-icon"/></svg>
+      <span><strong>Getting Started</strong>Introduction to Chess Infinitum, board setup, and objectives.</span>
+    </button>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#crown"/></svg>
+      <span><strong>Learn the Pieces</strong>Piece movement, capturing, special abilities, and piece values.</span>
+    </button>
+    <button disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M6 3h12a2 2 0 0 1 2 2v11M8 8H3V5a2.5 2.5 0 0 1 5 0v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3H12v3a2 2 0 0 1-2 2M12 7h4m-4 4h4"/>
+      </svg>
+      <span><strong>Rules &amp; Mechanics</strong>Game rules, special moves, Infinitum zones, and winning conditions.</span>
+    </button>
+    <button disabled>
+      <svg aria-hidden="true"><use href="#gamepad-icon"/></svg>
+      <span><strong>Interactive Lessons</strong>Practice moving pieces on an interactive chessboard.</span>
+    </button>
+  </dialog>
   <dialog id="setup" aria-labelledby="setup-title">
     <div class="row">
       <h2 id="setup-title"><svg aria-hidden="true"><use href="#computer"/></svg>Play vs Computer</h2>

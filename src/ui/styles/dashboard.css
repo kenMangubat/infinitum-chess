@@ -306,7 +306,7 @@ main {
   .modes button svg { display: block; flex: none; width: 2.45em; height: 2.1em }
   .modes button:disabled { color: #ddd7cd }
   .modes button:disabled svg { opacity: .9 }
-  .modes button:disabled::before {
+  .modes button:nth-last-child(-n+2)::before {
     content: "";
     position: absolute;
     top: 0;
@@ -394,6 +394,57 @@ p { color: var(--muted); margin-top: 9px }
 .primary:disabled { opacity: .45; cursor: default; box-shadow: none }
 dialog { width: min(94%, 440px); padding: 24px }
 dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px) }
+#study {
+  width: min(94%, 640px);
+  max-height: 92dvh;
+  padding: 0 clamp(14px, 4vw, 28px) 10px;
+  background: #100e0b;
+  border-color: #8c6026;
+}
+#study .row {
+  position: sticky;
+  top: 0;
+  padding-block: 10px;
+  background: inherit;
+  border-bottom: 1px solid #60431f;
+}
+#study-title { font-size: 24px }
+#study .row button { width: 44px; height: 44px; color: var(--gold) }
+#study > button {
+  width: 100%;
+  gap: clamp(10px, 2vw, 16px);
+  padding: 16px 0;
+  background: none;
+  text-align: left;
+  font: inherit;
+  color: #c6beb1;
+  cursor: default;
+  border-radius: 0;
+  opacity: 1;
+}
+#study > button + button { border-top: 1px solid #30291e }
+#study strong { display: block; font-size: 1.15em; color: #fff9ef; margin-bottom: 3px }
+#study > button svg {
+  width: clamp(42px, 10vw, 54px);
+  height: auto;
+  aspect-ratio: 1;
+  flex: none;
+  padding: .8em;
+  color: #ffca58;
+  background: #281d0e;
+  border: 1px solid #805827;
+  border-radius: 13px;
+}
+#study > button::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin: 0 4px 0 auto;
+  border: solid #ac926a;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
 #setup {
   width: min(94%, 464px);
   padding: clamp(16px, 4vw, 24px);
