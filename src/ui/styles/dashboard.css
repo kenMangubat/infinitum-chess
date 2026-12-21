@@ -46,7 +46,7 @@ button {
   justify-content: center;
   transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
-button:where(:not([data-index])):hover { color: var(--ink); background: var(--hover) }
+button:where(:not([data-index], #practice-board button)):hover { color: var(--ink); background: var(--hover) }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px }
 main {
   position: relative;
@@ -394,7 +394,7 @@ p { color: var(--muted); margin-top: 9px }
 .primary:disabled { opacity: .45; cursor: default; box-shadow: none }
 dialog { width: min(94%, 440px); padding: 24px }
 dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px) }
-#study, #introduction {
+#study, #introduction, #pieces {
   width: min(94%, 640px);
   max-height: 92dvh;
   --study-inset: clamp(14px, 4vw, 28px);
@@ -402,8 +402,8 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   background: #100e0b;
   border-color: #8c6026;
 }
-#introduction, #study .row { padding-inline: var(--study-inset) }
-:is(#study, #introduction) .row {
+#introduction, #pieces, #study .row { padding-inline: var(--study-inset) }
+:is(#study, #introduction, #pieces) .row {
   position: sticky;
   z-index: 1;
   top: 0;
@@ -412,7 +412,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   border-bottom: 1px solid #60431f;
 }
 #study-title { font-size: 24px }
-:is(#study, #introduction) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
+:is(#study, #introduction, #pieces) .row button { flex: 0 0 44px; height: 44px; color: var(--gold) }
 #study > button {
   width: 100%;
   gap: clamp(10px, 2vw, 16px);
@@ -428,7 +428,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #study > button:disabled { cursor: default }
 #study > button:enabled:is(:hover, :focus-visible) { background: #271d10 }
 #study > button:enabled strong, #introduction small { color: #ffce72 }
-#introduction { width: min(95%, 960px) }
+#introduction, #pieces { width: min(95%, 960px) }
 #introduction small { font-weight: 600; letter-spacing: .06em }
 #introduction h2 { margin-top: 4px; font-size: clamp(18px, 3vw, 25px) }
 .lesson-content {
@@ -447,6 +447,101 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 @media (max-width: 700px) {
   .lesson-content { grid-template-columns: 1fr }
   .lesson-content figure { max-width: 320px }
+}
+#piece-selector {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+  margin-top: 14px;
+}
+#piece-selector button {
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 0;
+  font-size: 13px;
+  background: #201c16;
+  color: #e0d8c8;
+}
+#piece-selector i, #piece-pair i {
+  display: block;
+  width: min(95%, 42px);
+  aspect-ratio: 1;
+  background: #cfb78e;
+  border-radius: 6px;
+}
+#pieces button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #d89e3e;
+  color: #ffda84;
+  background: #392911;
+}
+.piece-heading, #piece-pair, .practice-key, .piece-navigation {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.piece-heading h3 { font-size: 25px; margin: 0 auto 0 0 }
+#piece-pair i { width: 36px }
+#piece-value { color: #ffce72; font-size: 13px }
+#pieces p { color: #ded8ce; line-height: 1.4 }
+#practice-modes {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 5px;
+  margin: 16px 0 12px;
+}
+#practice-modes button { padding: 9px 4px; background: #26221d; color: #e4ded5; font-size: 13px; line-height: 1.25 }
+#pieces #practice-status { color: #ffda84; font-size: 14px }
+#practice-reset { margin-top: 10px; color: var(--ink); border: 1px solid #635339 }
+.piece-navigation { justify-content: space-between; border-top: 1px solid #48351c; padding-top: 8px }
+.piece-navigation button { color: #ffce72; font-size: 14px }
+.practice-key { justify-content: center; gap: 16px }
+.practice-key span { display: flex; align-items: center; gap: 5px }
+#pieces:has([data-mode="zone"][hidden]) .practice-key span:last-child { display: none }
+#practice-board button {
+  position: relative;
+  padding: 0;
+  border-radius: 0;
+  min-width: 0;
+  min-height: 0;
+}
+#practice-board button:is(:hover, :focus-visible) { outline: 2px solid white; outline-offset: -2px }
+#practice-board .castle-target { box-shadow: inset 0 0 0 3px #14804b }
+#practice-board .selected { box-shadow: inset 0 0 0 3px #ffbf37 }
+#practice-board :is(.target, .capture)::after, .practice-key span::before {
+  content: "";
+  width: 10px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: #39cf76;
+  box-shadow: 0 0 0 1px #124e30;
+}
+#practice-board button::after { width: 30% }
+#practice-board .projected::after, .practice-key span:last-child::before {
+  background: #ffce39;
+  box-shadow: 0 0 0 1px #7e4b00;
+}
+#practice-board .capture::after, .practice-key span:nth-child(2)::before {
+  background: none;
+  box-shadow: inset 0 0 0 2px #ff4949;
+}
+#practice-board .capture::after { width: 96% }
+@media (min-width: 701px) and (max-height: 780px) {
+  #pieces .row { padding-block: 4px }
+  #piece-selector { margin-top: 8px }
+  #piece-selector i { width: 32px }
+  #pieces .lesson-content { padding-block: 10px }
+  #pieces figure { max-width: clamp(310px, 92dvh - 246px, 420px) }
+  #pieces #practice-modes { margin-block: 10px }
+}
+@media (max-width: 700px) {
+  #pieces { --study-inset: 12px }
+  #piece-selector { gap: 2px }
+  #piece-selector button { font-size: clamp(10px, 2.7vw, 12px); font-weight: 500; min-width: 0 }
+  #pieces .lesson-content { gap: 12px; padding-top: 14px }
+  #pieces figure { max-width: 390px }
+  #practice-modes button, .piece-navigation button { font-size: 12px }
+  .practice-key { gap: 10px; font-size: 12px }
 }
 #study > button + button { border-top: 1px solid #30291e }
 #study strong { display: block; font-size: 1.15em; color: #fff9ef; margin-bottom: 3px }
@@ -1086,13 +1181,13 @@ button[hidden], .move-menu[hidden] { display: none }
   border: 1px solid var(--edge);
   padding: 13px 14px 3px 4px;
 }
-#theme-preview, #study-board {
+#theme-preview, #study-board, #practice-board {
   display: grid;
   grid-template-rows: repeat(10, minmax(0, 1fr)) 14px;
   grid-template-columns: 14px repeat(10, minmax(0, 1fr));
   aspect-ratio: 1;
 }
-:is(#theme-preview, #study-board) span { display: grid; place-items: center; color: #c3ccdc; font-size: 10px; font-weight: 600 }
+:is(#theme-preview, #study-board, #practice-board) span { display: grid; place-items: center; color: #c3ccdc; font-size: 10px; font-weight: 600 }
 #theme-preview.no-coords span { visibility: hidden }
 #preview-move { font-size: 14px }
 #preview-move svg { width: 17px; height: 17px }

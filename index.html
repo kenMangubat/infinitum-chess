@@ -142,7 +142,7 @@
       <svg aria-hidden="true"><use href="#book-icon"/></svg>
       <span><strong>Getting Started</strong>Introduction to Chess Infinitum, board setup, and objectives.</span>
     </button>
-    <button disabled>
+    <button data-open="pieces">
       <svg aria-hidden="true"><use href="#crown"/></svg>
       <span><strong>Learn the Pieces</strong>Piece movement, capturing, special abilities, and piece values.</span>
     </button>
@@ -179,6 +179,36 @@
         <dt>What makes the Wizard and Infinitum Squares special?</dt>
         <dd>The Wizard moves like a Queen, but a King cannot capture it. From your Infinitum zone, any non-pawn piece can also move or attack from empty squares in that zone.</dd>
       </dl>
+    </div>
+  </dialog>
+  <dialog id="pieces" aria-labelledby="pieces-title">
+    <div class="row"><h2 id="pieces-title">Learn the Pieces</h2></div>
+    <div id="piece-selector" class="theme-preview" role="group" aria-label="Choose a piece"></div>
+    <div class="lesson-content">
+      <figure>
+        <div id="practice-board" class="theme-preview" role="group" aria-label="Move the selected White piece"></div>
+        <figcaption class="practice-key"><span>Move</span><span>Capture</span><span>Infinitum</span></figcaption>
+      </figure>
+      <div>
+        <div class="piece-heading">
+          <h3 id="piece-name"></h3>
+          <div id="piece-pair" class="theme-preview" aria-hidden="true"></div>
+        </div>
+        <div id="piece-value"></div>
+        <p id="piece-description"></p>
+        <div id="practice-modes" role="group" aria-label="Practice position">
+          <button data-mode="normal">Normal movement</button>
+          <button data-mode="capture">Capturing</button>
+          <button data-mode="zone">Infinitum movement</button>
+        </div>
+        <p id="practice-hint"></p>
+        <p id="practice-status" role="status"></p>
+        <button id="practice-reset"><svg aria-hidden="true"><use href="#restart"/></svg>Reset position</button>
+      </div>
+    </div>
+    <div class="piece-navigation">
+      <button id="piece-previous"><svg aria-hidden="true"><use href="#back"/></svg>Previous piece</button>
+      <button id="piece-next">Next piece<svg aria-hidden="true"><use href="#arrow"/></svg></button>
     </div>
   </dialog>
   <dialog id="setup" aria-labelledby="setup-title">

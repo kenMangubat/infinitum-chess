@@ -574,11 +574,14 @@ function animateSlide({ move, reverse, drop, premove }, surface = board, options
   }
 }
 
-function renderTile(x, y, { position, options, cells = position.cells, movable, premoveSquares, premoveNext }) {
+function renderTile(x, y, { position, options, cells = position.cells, movable, premoveSquares, premoveNext, practice }) {
   const index = y * 10 + x;
   const piece = cells[index];
   const editable = movable && boardInteractive() && piece !== "#";
-  const tile = document.createElement(editable ? "button" : "i");
+  const choices = practice?.targets.get(index);
+  const target = choices?.[0];
+  const selectablePawn = practice?.pawns && piece === "P";
+  const tile = document.createElement(editable || target || selectablePawn ? "button" : "i");
 
   if (piece === "#") return tile;
 
@@ -590,7 +593,27 @@ function renderTile(x, y, { position, options, cells = position.cells, movable, 
   if (options.lastMove && (index === position.from || index === position.to)) {
     tile.classList.add("last-move");
   }
-  if (!movable) return tile; // The settings preview has no game interactions.
+  if (practice) {
+    if (practice.from === index) tile.classList.add("selected");
+    if (selectablePawn) {
+      tile.setAttribute("aria-label", "White pawn on " + square);
+      tile.setAttribute("aria-pressed", practice.from === index);
+    }
+    if (target) {
+      tile.classList.add(target.capture ? "capture" : "target");
+      if (target.virtual) tile.classList.add("projected");
+      tile.setAttribute("aria-label", (target.virtual ? "Infinitum " : "") +
+        (target.capture ? "Capture on " : "Move to ") + square);
+      const castle = choices.find(move => move.castle);
+      if (castle) {
+        tile.classList.add("castle-target");
+        if (choices.length === 1) tile.classList.remove("target");
+        tile.setAttribute("aria-label", square + (choices.length > 1 ? ", King move or castle" : ", castle") +
+          " with King on " + squareName(castle.to) + " and Rook on " + squareName(castle.rookTo));
+      }
+    }
+  }
+  if (!movable) return tile;
   if (boardMarks.has(index)) {
     tile.classList.add("marked");
     tile.style.setProperty("--mark", (markColors[boardMarks.get(index)] || markColors.orange).sq);
@@ -1262,7 +1285,7 @@ function buildCastleStrip(move, isWhite) {
   const base = rankY * 10;
   const isKingside = move.castle ? move.castle[0] === "K" : (move.to % 10) > 5;
   const cols = isKingside ? [5, 6, 7] : [2, 3, 4, 5];
-  if (flipped) cols.reverse();
+  if (preview.open && flipped) cols.reverse();
 
   const kingChar = isWhite ? "K" : "k";
   const rookChar = isWhite ? "R" : "r";
@@ -1298,6 +1321,10 @@ function chooseMove(options, drop, isPremove = false, altKey = false) {
     return isPremove ? queuePremove(queen, drop) : commit(queen, true, drop);
   }
   choiceIsPremove = isPremove;
+  showMoveChoices(options, move => isPremove ? queuePremove(move) : commit(move));
+}
+
+function showMoveChoices(options, selectMove) {
   const container = document.querySelector("#choices");
   container.replaceChildren();
   const isPromo = Boolean(options[0].promotion);
@@ -1325,13 +1352,8 @@ function chooseMove(options, drop, isPremove = false, altKey = false) {
       caption.className = "choice-caption";
       const main = document.createElement("strong");
       const sub = document.createElement("span");
-      if (move.castle) {
-        main.textContent = moveNotation(move, isPremove ? [] : line.legal);
-        sub.textContent = squareName(move.to) + " · " + squareName(move.rookTo);
-      } else {
-        main.textContent = moveNotation(move, isPremove ? [] : line.legal);
-        sub.textContent = "King only";
-      }
+      main.textContent = moveNotation(move);
+      sub.textContent = move.castle ? squareName(move.to) + " · " + squareName(move.rookTo) : "King only";
       caption.append(main, sub);
       button.append(strip, caption);
       button.setAttribute("aria-label", move.castle
@@ -1341,8 +1363,7 @@ function chooseMove(options, drop, isPremove = false, altKey = false) {
     button.onclick = () => {
       choiceIsPremove = false;
       choice.close();
-      if (isPremove) queuePremove(move);
-      else commit(move);
+      selectMove(move);
     };
     container.append(button);
   }
@@ -1962,6 +1983,156 @@ function chosenSideBlack() {
   return picked === "random" ? Math.random() < 0.5 : picked === "black";
 }
 
+const pieceLessons = [
+  { code: "P", name: "Pawn", targets: ["b3", "c4", "d5", "g5", "h4", "i3"],
+    description: "Pawns advance straight ahead and capture one square diagonally forward. On the last playable square, promote to a Queen, Rook, Bishop or Knight.",
+    normal: "On the first move, advance up to three squares from c2 or h2, two from d3 or g3, and one from e4 or f4. Later advances are one square.",
+    capture: "Select a pawn to see its diagonal captures. En passant also lets a pawn intercept an adjacent pawn immediately after a two- or three-square advance." },
+  { code: "N", name: "Knight", targets: ["c6", "g4"],
+    description: "A Knight jumps two squares along one axis and one across. It can jump over other pieces.",
+    normal: "Look for the L-shaped jumps. Each jump changes square color.",
+    capture: "Jump onto either opposing pawn to capture it." },
+  { code: "B", name: "Bishop", targets: ["b8", "g3"],
+    description: "A Bishop slides diagonally along an open path. Its ordinary moves stay on one square color.",
+    normal: "Follow the diagonals from e5 and try a long move.",
+    capture: "Capture the first opponent on a diagonal. You cannot slide through it." },
+  { code: "R", name: "Rook", targets: ["b5", "e8"],
+    description: "A Rook slides horizontally or vertically. It can also take part in castling with the King.",
+    normal: "Follow a row or column from e5.",
+    capture: "Capture the first opponent along a row or column." },
+  { code: "Q", name: "Queen", targets: ["e8", "h5", "b2"],
+    description: "The Queen combines Rook and Bishop movement. It slides in any straight or diagonal direction.",
+    normal: "Try moving along a diagonal, then along a row or column.",
+    capture: "Capture along any open line. An occupied square blocks the path beyond it." },
+  { code: "K", name: "King", targets: ["d6"],
+    description: "The King normally moves one square in any direction. Losing your King ends the game.",
+    normal: "Castling requires an unmoved King and Rook, a clear path and safe King squares.",
+    capture: "Move the King one square diagonally from e5 to capture the undefended pawn on d6. The King can never capture a Wizard." },
+  { code: "W", name: "Wizard", targets: ["e8", "h5", "b2"],
+    description: "The Wizard moves like a Queen. An opposing King cannot capture it, and promotion cannot replace it.",
+    normal: "Try a straight move and a diagonal move. Like the Queen, the Wizard cannot jump over pieces.",
+    capture: "Capture the first opponent along an open line. Opposing pieces other than the King can capture the Wizard." }
+];
+
+function openPieceLesson() {
+  const dialog = document.querySelector("#pieces");
+  const surface = dialog.querySelector("#practice-board");
+  const selector = dialog.querySelector("#piece-selector");
+  const pair = dialog.querySelector("#piece-pair");
+  const modes = dialog.querySelector("#practice-modes");
+  const status = dialog.querySelector("#practice-status");
+  let current = 0, mode = "normal", position, from;
+  const targets = new Map();
+
+  function icon(code) {
+    const tile = document.createElement("i");
+    tile.dataset.piece = code;
+    tile.setAttribute("aria-hidden", "true");
+    return tile;
+  }
+
+  function draw() {
+    const pawns = pieceLessons[current].code === "P";
+    const moves = from === null ? [] : legalMoves(position).filter(move => move.from === from);
+    targets.clear();
+    for (const move of moves) {
+      const index = castleTarget(move);
+      if (!targets.has(index)) targets.set(index, []);
+      targets.get(index).push(move);
+    }
+    renderGrid(surface, false, { position, options: {}, practice: { from, targets, pawns } });
+    if (from === null) {
+      status.textContent = "Select a White pawn to reveal its moves.";
+      return;
+    }
+    const name = pieceLessons.find(item => item.code === position.cells[from]).name;
+    status.textContent = name + " on " + squareName(from) + ". " +
+      (targets.size ? "Choose a marked square. Black stays still." : "No further moves. Reset to try again.");
+  }
+
+  function play(move) {
+    // A solo exercise gives White another turn. No opposing pawn can reply en passant.
+    position = { ...applyMove(position, move), side: "White", epPawn: 0, epSteps: 0 };
+    from = position.cells[move.to] === "P" ? null : move.to;
+    draw();
+    if (pieceLessons[current].code === "K" && mode === "normal") {
+      dialog.querySelector("#practice-hint").textContent = move.castle
+        ? moveNotation(move) + " · King on " + squareName(move.to) + ", Rook on " + squareName(move.rookTo) + ". Reset to try another castle."
+        : "The King has moved and can no longer castle. Reset to practice castling again.";
+    }
+  }
+
+  function reset() {
+    const lesson = pieceLessons[current];
+    const { code, name } = lesson;
+    const castle = code === "K" && mode === "normal";
+    const pawns = code === "P";
+    if (pawns && mode === "zone") mode = "normal";
+    modes.querySelector('[data-mode="zone"]').hidden = pawns;
+    const cells = [...diagram].map(piece => piece === "#" || (pawns && piece === "P") ? piece : ".");
+    cells[squareIndex(pawns ? "a9" : castle ? "e10" : "h10")] = "k";
+    if (code !== "K") cells[squareIndex("h1")] = "K";
+    if (castle) cells[squareIndex("c1")] = cells[squareIndex("h1")] = "R";
+    if (mode === "capture") {
+      for (const square of lesson.targets) cells[squareIndex(square)] = "p";
+    }
+    from = pawns ? null : squareIndex(mode === "zone" ? "f2" : castle ? "f1" : "e5");
+    if (from !== null) cells[from] = code;
+    position = { ...initialPosition(), cells: cells.join(""), rookRights: castle ? ["c1", "h1"].map(squareIndex) : [] };
+    pair.replaceChildren(icon(code), icon(code.toLowerCase()));
+    dialog.querySelector("#piece-name").textContent = name;
+    dialog.querySelector("#piece-value").textContent = code === "K" ? "King capture ends the game" :
+      "Engine estimate · " + reviewPieceValue(code) / 100 + (code === "P" ? " pawn" : " pawns");
+    dialog.querySelector("#piece-description").textContent = lesson.description;
+    dialog.querySelector("#practice-hint").textContent = lesson[mode] ||
+      "From f2, the " + name + " can also move from the empty squares e2, e3 and f3. Gold dots show the extra destinations.";
+    if (castle) dialog.querySelector("#practice-hint").textContent += " " + castleHints[prefs.castleMethod];
+    [...selector.children].forEach((button, i) => button.setAttribute("aria-pressed", i === current));
+    for (const button of modes.children) button.setAttribute("aria-pressed", button.dataset.mode === mode);
+    draw();
+  }
+
+  function select(index) {
+    current = (index + pieceLessons.length) % pieceLessons.length;
+    reset();
+    dialog.scrollTop = 0;
+  }
+  selector.replaceChildren(...pieceLessons.map(({ code, name }, index) => {
+    const button = document.createElement("button");
+    button.append(icon(code), name);
+    button.onclick = () => select(index);
+    return button;
+  }));
+  surface.onclick = event => {
+    const tile = event.target.closest("button[data-square]");
+    if (!tile) return;
+    const index = Number(tile.dataset.square);
+    if (tile.hasAttribute("aria-pressed")) {
+      from = from === index ? null : index;
+      draw();
+      surface.querySelector('[data-square="' + index + '"]').focus({ preventScroll: true });
+      return;
+    }
+    const options = targets.get(index);
+    if (options.length === 1) play(options[0]);
+    else if (options.length) showMoveChoices(options, play);
+  };
+  modes.onclick = event => {
+    if (!event.target.dataset.mode) return;
+    mode = event.target.dataset.mode;
+    reset();
+  };
+  dialog.querySelector("#practice-reset").onclick = reset;
+  dialog.querySelector("#piece-previous").onclick = () => select(current - 1);
+  dialog.querySelector("#piece-next").onclick = () => select(current + 1);
+  dialog.onclose = () => {
+    for (const el of [surface, selector, pair]) el.replaceChildren();
+  };
+  applyBoardTheme(surface, prefs.theme);
+  select(0);
+  dialog.showModal();
+}
+
 const studyBoard = document.querySelector("#study-board");
 document.querySelector("#introduction").addEventListener("close", () => studyBoard.replaceChildren());
 
@@ -1970,6 +2141,7 @@ for (const button of document.querySelectorAll("[data-open]")) {
     const target = button.dataset.open;
     if (target === "analysis") return openBoard();
     if (target === "settings") return openSettings();
+    if (target === "pieces") return openPieceLesson();
     if (target === "introduction") {
       applyBoardTheme(studyBoard, prefs.theme);
       renderGrid(studyBoard, false, { position: initialPosition({ wizards: true }), options: prefs });

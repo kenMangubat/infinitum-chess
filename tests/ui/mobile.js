@@ -136,6 +136,94 @@ async function testSettings(page) {
   await tap('#preview button[aria-label="Close"]');
 }
 
+async function testPieceLessons(page) {
+  const lesson = page.locator("#pieces");
+  const board = lesson.locator("#practice-board");
+  const pieces = lesson.locator("#piece-selector button");
+  const play = square => board.locator('[data-square="' + square + '"]').click();
+  const mode = name => lesson.locator('[data-mode="' + name + '"]').click();
+  await page.locator('[data-open="pieces"]').click();
+  assert.equal(await pieces.count(), 7);
+  for (const [i, code] of [..."PNBRQKW"].entries()) {
+    await pieces.nth(i).click();
+    assert.deepEqual(await lesson.locator("#piece-pair i").evaluateAll(items => items.map(el => el.dataset.piece)),
+      [code, code.toLowerCase()]);
+    await mode("normal");
+    assert.equal(await board.locator("[data-square]").count(), 92);
+    if (code === "P") {
+      assert.equal(await board.locator('[data-piece="P"]').count(), 6);
+      assert.equal(await board.locator(".target, .selected").count(), 0);
+      assert.equal(await lesson.locator('[data-mode="zone"]').isVisible(), false);
+      for (const [start, expected] of [["c2", ["c3","c4","c5"]], ["d3", ["d4","d5"]],
+        ["e4", ["e5"]], ["f4", ["f5"]], ["g3", ["g4","g5"]], ["h2", ["h3","h4","h5"]]]) {
+        await board.getByRole("button", { name: "White pawn on " + start }).click();
+        assert.deepEqual(await board.locator(".target").evaluateAll(tiles =>
+          tiles.map(tile => squareName(Number(tile.dataset.square))).sort()), expected);
+      }
+      await play(87);
+      assert.equal(await board.locator(".target, .selected").count(), 0);
+    } else assert.ok(await board.locator("button.target").count());
+    await mode("capture");
+    if (code === "P") {
+      assert.equal(await board.locator(".target, .capture").count(), 0);
+      await play(64);
+    }
+    if (code === "K") {
+      assert.equal(await board.locator('[data-piece="w" i]').count(), 0);
+      assert.equal(await board.locator('.capture[data-square="43"][data-piece="p"]').count(), 1);
+    }
+    const victims = board.locator('[data-piece="p"]');
+    const before = await victims.count();
+    await board.locator(".capture").first().click();
+    assert.equal(await victims.count(), before - 1);
+    await lesson.locator("#practice-reset").click();
+    assert.equal(await victims.count(), before);
+    if (code !== "P") {
+      await mode("zone");
+      const extra = board.locator("button.projected");
+      assert.ok(await extra.count());
+      const dest = await extra.first().getAttribute("data-square");
+      await extra.first().click();
+      assert.equal(await board.locator(".selected").getAttribute("data-square"), dest);
+    }
+  }
+  await lesson.locator("#piece-previous").click();
+  await mode("normal");
+  const originalMethod = await page.evaluate(() => prefs.castleMethod);
+  for (const [method, targets] of [["rook", [97, 92, 93]], ["king", [96, 93, 94]]]) {
+    await page.evaluate(value => { prefs.castleMethod = value; }, method);
+    for (const [i, [king, rook]] of [[96, 95], [93, 94], [94, 95]].entries()) {
+      await lesson.locator("#practice-reset").click();
+      assert.equal(await board.locator(".castle-target").count(), 3);
+      await play(targets[i]);
+      if (method === "king" && i !== 1) await page.locator('#choices [aria-label^="Castle "]').click();
+      assert.equal(await board.locator('[data-square="' + king + '"]').getAttribute("data-piece"), "K");
+      assert.equal(await board.locator('[data-square="' + rook + '"]').getAttribute("data-piece"), "R");
+      assert.equal(await board.locator(".castle-target").count(), 0);
+    }
+    await lesson.locator("#practice-reset").click();
+    await play(96);
+    if (method === "king") await page.locator('#choices [aria-label^="King move"]').click();
+    assert.equal(await board.locator('[data-square="97"]').getAttribute("data-piece"), "R");
+    await play(95);
+    assert.equal(await board.locator(".castle-target").count(), 0);
+  }
+  await page.evaluate(value => { prefs.castleMethod = value; }, originalMethod);
+  await pieces.first().click();
+  let pawn = 82;
+  for (const square of [52, 42, 32, 22, 12, 2]) {
+    await play(pawn);
+    await play(square);
+    pawn = square;
+  }
+  await page.locator('#choices [aria-label="Promote to Knight"]').click();
+  assert.equal(await board.locator(".selected").getAttribute("data-piece"), "N");
+  await lesson.locator("#piece-next").click();
+  assert.equal(await lesson.locator("#piece-name").innerText(), "Knight");
+  await lesson.locator(".row button").click();
+  await page.waitForSelector("#practice-board:empty", { state: "attached" });
+}
+
 async function testDashboard(browser) {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   await page.goto(pathToFileURL(resolve(__dirname, "../../index.html")).href);
@@ -282,7 +370,7 @@ async function test(browser) {
   assert.deepEqual(await sections.locator("strong").allTextContents(),
     ["Getting Started", "Learn the Pieces", "Rules & Mechanics", "Interactive Lessons"]);
   assert.equal(await sections.locator("svg:visible").count(), 4);
-  assert.equal(await page.locator("#study > button:disabled").count(), 3);
+  assert.equal(await page.locator("#study > button:disabled").count(), 2);
   await tap('[data-open="introduction"]');
   const lesson = page.locator("#introduction[open]");
   assert.equal(await lesson.locator("dt").count(), 4);
@@ -294,6 +382,7 @@ async function test(browser) {
   ), [["f9", "w"], ["f2", "W"]]);
   await tap("#introduction .row button");
   await page.waitForSelector("#study-board:empty", { state: "attached" });
+  await testPieceLessons(page);
   await tap("#study .row button");
   assert.equal(await page.locator("dialog[open]").count(), 0);
   await testSettings(page);
