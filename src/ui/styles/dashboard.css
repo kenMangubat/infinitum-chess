@@ -161,22 +161,6 @@ main {
     font-size: .76em;
     color: #ffce75;
   }
-  .modes [aria-current] {
-    color: white;
-    background: radial-gradient(ellipse, #ff980048, transparent 72%);
-  }
-  .modes [aria-current] svg { color: #ffc134; filter: drop-shadow(0 0 7px #ff9700) }
-  .modes [aria-current]::before, .modes [aria-current]::after {
-    content: "";
-    position: absolute;
-    width: 40%;
-    height: 2px;
-    border-radius: 50%;
-    background: #fff3ad;
-    box-shadow: 0 0 6px 2px #ffb000, 0 0 16px 3px #ff8c00;
-  }
-  .modes [aria-current]::before { top: -1px }
-  .modes [aria-current]::after { bottom: -1px }
   .modes button:hover { background: none }
   .modes > :focus-visible { outline: 2px solid #ffc65c; outline-offset: -4px }
   .modes button:enabled:active { color: #ffce75 }
