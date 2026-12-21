@@ -551,16 +551,29 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #projection .zone-controls { margin-top: 16px }
 #projection-status { color: #ffda84; margin-top: 10px; min-height: 2.6em }
 #projection-board .route-start { position: relative; box-shadow: inset 0 0 0 3px #ffce39 }
+#projection-board button > .route-start {
+  position: absolute;
+  inset: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+#projection-board .route-start.diagonal { transform: rotate(45deg) }
+#projection-board .route-start.diagonal::before {
+  width: 141.421%;
+  --tip: 4.24%;
+  --neck: 29.7%;
+}
 #projection-board .route-start::before {
   content: "";
   position: absolute;
-  /* Three squares, with the Python board's flat shaft and stronger arrowhead. */
+  --neck: 14%;
+  --tip: 2%;
   right: 50%;
   top: 0;
   width: 300%;
   height: 100%;
-  background: linear-gradient(to right, #ffaa00d7 14%, #ffaa00be 14%);
-  clip-path: polygon(2% 50%, 14% 29%, 14% 42.5%, 100% 42.5%, 100% 57.5%, 14% 57.5%, 14% 71%);
+  background: linear-gradient(to right, #ffaa00d7 var(--neck), #ffaa00be var(--neck));
+  clip-path: polygon(var(--tip) 50%, var(--neck) 29%, var(--neck) 42.5%, 100% 42.5%, 100% 57.5%, var(--neck) 57.5%, var(--neck) 71%);
   pointer-events: none;
 }
 @media (max-width: 700px) {

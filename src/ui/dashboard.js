@@ -581,7 +581,7 @@ function renderTile(x, y, { position, options, cells = position.cells, movable, 
   const choices = practice?.targets.get(index);
   const target = choices?.[0];
   const selectablePawn = practice?.pawns && piece === "P";
-  const tile = document.createElement(editable || target || selectablePawn || revealFrom === index ? "button" : "i");
+  const tile = document.createElement(editable || target || selectablePawn || revealFrom === index || practice?.inspect === index ? "button" : "i");
 
   if (piece === "#") return tile;
 
@@ -2090,64 +2090,108 @@ function openZoneLesson() {
   dialog.scrollTop = 0;
 }
 
-function openProjectionLesson() {
+function openMechanicsLesson(topic) {
   const dialog = document.querySelector("#projection");
   const surface = dialog.querySelector("#projection-board");
   const status = dialog.querySelector("#projection-status");
   const blocker = dialog.querySelector("#projection-blocker");
   const previous = dialog.querySelector("#projection-previous");
   const next = dialog.querySelector("#projection-next");
-  const steps = [
+  const compare = dialog.querySelector("#wizard-compare");
+  const wizard = topic === "wizard";
+  const title = wizard ? "Wizard Mechanics" : "Projection Mechanics";
+  dialog.querySelector("h2").textContent = title;
+  surface.setAttribute("aria-label", title + " exercise");
+  dialog.querySelector("#mechanic-summary").textContent = wizard ? "Remember" : "How projection works";
+  dialog.querySelector("#mechanic-rule").textContent = wizard
+    ? "A King can never capture a Wizard. Once captured, a Wizard cannot return, even through pawn promotion."
+    : "In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.";
+  const steps = wizard ? [
+    { name: "Wizard movement", from: "e5", goal: "b5", pieces: { e5: "W", g5: "P" },
+      hint: "The Wizard moves like a Queen along ranks, files and diagonals. The pawn on g5 blocks h5. Try moving to b5." },
+    { name: "Wizard immunity", immunity: true, pieces: { e4: "w" },
+      hint: "Select the King, then try to capture the undefended Wizard on e4. Switch positions to try the same capture through an empty zone square." },
+    { name: "Capturing the Wizard", from: "e5", goal: "b5", pieces: { e5: "R", b5: "w" },
+      hint: "Other pieces can capture a Wizard. Select the White Rook and capture the Black Wizard on b5." },
+    { name: "Wizard projection", from: "f2", origin: "e3", goal: "b3", pieces: { f2: "W" },
+      hint: "The Wizard on f2 can also attack from e2, e3 and f3 while they are empty. Use e3 to reach b3." },
+    { name: "Wizard checkmate", from: "d8", goal: "c9", diagonal: true, pieces: { d8: "W", c10: "k" },
+      hint: "Move the Wizard to c9 beside the Black King. The King cannot capture it or escape, so the Wizard needs no defender." }
+  ] : [
     { name: "Empty squares", hint: "From f2, the Rook can also use e2, e3 and f3. Try reaching b3 from the empty e3 square." },
     { name: "Friendly blocker", blocker: "N", hint: "A White Knight on e2 blocks the route to b2. Remove it and watch the gold dots change." },
     { name: "Enemy blocker", blocker: "n", hint: "A Black Knight on e2 also blocks the route to b2. You can capture the Knight, but you cannot move through it." },
     { name: "Projected capture", capture: true, hint: "Use the empty e3 square to capture the Black pawn on b3. Select the Rook, then the red circle." },
     { name: "No chain projection", hint: "The Rook can reach b3 from e3, but it cannot turn there and continue to b6 in the same move. Try landing on b3." }
   ];
-  let current = 0, blocked = false;
+  let current = 0, blocked = false, projectedKing = false;
 
   function draw(reveal = false) {
     const step = steps[current];
-    const rook = step.blocker ? "f3" : "f2";
-    const origin = step.blocker ? "e2" : "e3";
-    const goal = step.blocker ? "b2" : "b3";
-    const from = squareIndex(rook);
+    const start = step.immunity ? (projectedKing ? "f2" : "e5") : step.from || (step.blocker ? "f3" : "f2");
+    const origin = wizard ? step.origin : step.blocker ? "e2" : "e3";
+    const goal = wizard ? step.goal : step.blocker ? "b2" : "b3";
+    const from = squareIndex(start);
     const cells = diagram.replace(/[a-z]/gi, ".").split("");
-    cells[squareIndex("h1")] = "K";
-    cells[squareIndex("h10")] = "k";
-    cells[from] = "R";
+    const pieces = step.pieces || { [start]: "R" };
+    if (step.immunity) cells[from] = "K";
+    else cells[squareIndex("h1")] = "K";
+    if (!Object.values(pieces).includes("k")) cells[squareIndex("h10")] = "k";
+    for (const [square, piece] of Object.entries(pieces)) cells[squareIndex(square)] = piece;
     if (blocked) cells[squareIndex(origin)] = step.blocker;
     if (step.capture) cells[squareIndex(goal)] = "p";
-    const position = { ...initialPosition(), cells: cells.join(""), rookRights: [] };
+    const exercise = new AnalysisLine({ ...initialPosition(), cells: cells.join(""), rookRights: [] });
+    const position = exercise.current;
+    const pieceName = pieceLessons.find(item => item.code === cells[from]).name;
     const targets = new Map();
     if (reveal) {
-      for (const move of legalMoves(position)) {
+      for (const move of exercise.legal) {
         if (move.from === from) targets.set(move.to, [move]);
       }
     }
-    renderGrid(surface, false, { position, options: {}, revealFrom: from, practice: { from, targets } });
+    const inspect = reveal && step.immunity ? squareIndex("e4") : null;
+    renderGrid(surface, false, { position, options: {}, revealFrom: from, practice: { from, targets, inspect } });
     const tile = index => surface.querySelector('[data-square="' + index + '"]');
     const toggle = tile(from);
-    toggle.setAttribute("aria-label", "White Rook on " + rook);
+    toggle.setAttribute("aria-label", "White " + pieceName + " on " + start);
     toggle.setAttribute("aria-pressed", reveal);
     toggle.onclick = () => draw(!reveal);
     blocker.hidden = !step.blocker;
     blocker.textContent = blocked ? "Remove blocker" : "Add blocker";
-    status.textContent = "Select the White Rook on " + rook + " to see its moves.";
+    compare.hidden = !step.immunity;
+    compare.textContent = projectedKing ? "Try direct capture" : "Try projection";
+    status.textContent = "Select the White " + pieceName + " on " + start + " to see its moves.";
     if (!reveal) return;
-    // Each diagram illustrates a single horizontal route from the e-file to the b-file.
-    if (targets.get(squareIndex(goal))?.[0].virtual) {
+    if (step.immunity) {
+      const enemy = tile(inspect);
+      enemy.setAttribute("aria-label", "Try capturing the Black Wizard on e4");
+      status.textContent = projectedKing ? "Try reaching e4 through e3 from f2." : "Try capturing the Wizard on e4.";
+      enemy.onclick = () => {
+        status.textContent = projectedKing ? "Projection extends the King’s reach, but it still cannot capture the Wizard." : "Even an undefended Wizard is immune to King captures.";
+      };
+    } else if (blocked) {
+      status.textContent = "The Knight blocks e2. Remove it to open the route to b2.";
+    } else if (origin && targets.get(squareIndex(goal))?.[0].virtual) {
       tile(squareIndex(origin)).classList.add("route-start");
       status.textContent = "Follow the arrow from " + origin + " to " + goal + ".";
     } else {
-      status.textContent = "The Knight blocks e2. Remove it to open the route to b2.";
+      const arrow = document.createElement("i");
+      arrow.className = "route-start";
+      if (step.diagonal) arrow.classList.add("diagonal");
+      toggle.append(arrow);
+      status.textContent = "Follow the arrow from " + start + " to " + goal + ".";
     }
     for (const [index, [move]] of targets) {
       tile(index).onclick = () => {
-        renderGrid(surface, false, { position: applyMove(position, move), options: { lastMove: true } });
+        exercise.record(from, index);
+        renderGrid(surface, false, { position: exercise.current, options: { lastMove: true } });
+        if (exercise.current.result) {
+          status.textContent = exercise.current.result;
+          return;
+        }
         const action = move.virtual ? "Projected " : "Ordinary ";
         status.textContent = action + (move.capture ? "capture on " : "move to ") + squareName(index) +
-          (index === squareIndex(goal) ? ". Well done!" : ". Reset to try the example again.");
+          (squareName(index) === goal ? ". Well done!" : ". Reset to try the example again.");
       };
     }
   }
@@ -2156,17 +2200,24 @@ function openProjectionLesson() {
     current = index;
     const step = steps[index];
     blocked = Boolean(step.blocker);
+    projectedKing = false;
     dialog.querySelector("#projection-step").textContent = (index + 1) + " / " + steps.length + " · " + step.name;
     dialog.querySelector("#projection-hint").textContent = step.hint;
-    previous.querySelector("span").textContent = index ? "Previous" : "Infinitum Squares";
+    previous.querySelector("span").textContent = index ? "Previous" : wizard ? "Projection Mechanics" : "Infinitum Squares";
     next.querySelector("span").textContent = index === steps.length - 1 ? "Finish" : "Next";
     draw();
     dialog.scrollTop = 0;
   }
   previous.onclick = () => {
     if (current) return show(current - 1);
+    if (wizard) return openMechanicsLesson("projection");
     dialog.close();
     openZoneLesson();
+  };
+  compare.onclick = () => {
+    projectedKing = !projectedKing;
+    draw(true);
+    dialog.scrollTop = 0;
   };
   next.onclick = () => current === steps.length - 1 ? dialog.close() : show(current + 1);
   blocker.onclick = () => {
@@ -2178,7 +2229,7 @@ function openProjectionLesson() {
   dialog.onclose = () => surface.replaceChildren();
   applyBoardTheme(surface, prefs.theme);
   show(0);
-  dialog.showModal();
+  if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
 
@@ -2311,7 +2362,7 @@ for (const button of document.querySelectorAll("[data-open]")) {
     if (target === "zones") return openZoneLesson();
     if (target === "projection") {
       document.querySelector("#zones").close();
-      return openProjectionLesson();
+      return openMechanicsLesson(button.dataset.topic || target);
     }
     if (target === "introduction") {
       applyBoardTheme(studyBoard, prefs.theme);

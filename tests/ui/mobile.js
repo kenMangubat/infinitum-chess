@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 8);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 7);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -435,10 +435,41 @@ async function test(browser) {
   await tap('#projection-board [data-square="71"]');
   assert.equal(await projection.locator("button").count(), 0);
   await tap("#projection-next");
-  await tap('#mechanics [data-open="projection"]');
+  await tap('#mechanics [data-open="projection"]:not([data-topic])');
   await tap("#projection-previous");
   await tap("#zones .row button");
   await page.waitForSelector("#zone-board:empty", { state: "attached" });
+  await tap('[data-topic="wizard"]');
+  const selectPiece = () => tap("#projection-board button.selected");
+  const feedback = () => page.locator("#projection-status").textContent();
+  await selectPiece();
+  assert.equal(await projection.locator('[data-square="57"].target').count(), 0);
+  await tap('#projection-board [data-square="51"]');
+  assert.equal(await projection.locator('[data-square="51"]').getAttribute("data-piece"), "W");
+  await tap("#projection-next");
+  await selectPiece();
+  for (const king of [54, 85]) {
+    if (king === 85) await tap("#wizard-compare");
+    assert.equal(await projection.locator(".capture").count(), 0);
+    await tap('#projection-board [data-piece="w"]');
+    assert.match(await feedback(), king === 54 ? /undefended/ : /Projection/);
+    assert.equal(await projection.locator('[data-piece="K"]').getAttribute("data-square"), String(king));
+  }
+  await tap("#projection-next");
+  await selectPiece();
+  await tap("#projection-board .capture");
+  assert.equal(await projection.locator('[data-square="51"]').getAttribute("data-piece"), "R");
+  await tap("#projection-next");
+  await selectPiece();
+  await tap('#projection-board [data-square="71"].projected');
+  assert.match(await feedback(), /Projected move to b3/);
+  await tap("#projection-next");
+  await selectPiece();
+  await tap('#projection-board [data-square="12"]');
+  assert.match(await feedback(), /White wins .* Checkmate/);
+  await tap("#projection-reset");
+  assert.equal(await projection.locator('[data-square="23"]').getAttribute("data-piece"), "W");
+  await tap("#projection-next");
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");
   assert.equal(await page.locator("#study[open]").count(), 1);
