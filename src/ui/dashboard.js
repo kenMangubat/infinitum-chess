@@ -1986,7 +1986,7 @@ function chosenSideBlack() {
 const pieceLessons = [
   { code: "P", name: "Pawn", targets: ["b3", "c4", "d5", "g5", "h4", "i3"],
     description: "Pawns advance straight ahead and capture one square diagonally forward. On the last playable square, promote to a Queen, Rook, Bishop or Knight.",
-    normal: "On the first move, advance up to three squares from c2 or h2, two from d3 or g3, and one from e4 or f4. Later advances are one square.",
+    normal: "On the first move:\nc2 or h2: 3 squares on the first move\nd3 or g3: 2 squares on the first move\ne4 or f4: 1 square on the first move only\nLater advances are one square.",
     capture: "Select a pawn to see its diagonal captures. En passant also lets a pawn intercept an adjacent pawn immediately after a two- or three-square advance." },
   { code: "N", name: "Knight", targets: ["c6", "g4"],
     description: "A Knight jumps two squares along one axis and one across. It can jump over other pieces.",

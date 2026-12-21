@@ -491,6 +491,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   margin: 16px 0 12px;
 }
 #practice-modes button { padding: 9px 4px; background: #26221d; color: #e4ded5; font-size: 13px; line-height: 1.25 }
+#practice-hint { white-space: pre-line }
 #pieces #practice-status { color: #ffda84; font-size: 14px }
 #practice-reset { margin-top: 10px; color: var(--ink); border: 1px solid #635339 }
 .piece-navigation { justify-content: space-between; border-top: 1px solid #48351c; padding-top: 8px }
