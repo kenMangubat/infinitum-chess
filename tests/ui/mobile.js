@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 2);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 1);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -656,6 +656,40 @@ async function test(browser) {
     await hit(32, 62);
     await hit(2, 92);
     assert.equal(await feedback(), side + " wins · Checkmate");
+    await tap("#projection-next");
+  }
+  for (const side of ["White", "Black"]) {
+    await tap('[data-topic="king-capture"]');
+    if (side === "Black") await tap('[data-promoting="Black"]');
+    const hit = (white, black) => tap('#projection-board button[data-square="' + (side === "White" ? white : black) + '"]');
+    const win = async winner => {
+      await tap("#projection-board .capture");
+      assert.equal(await feedback(), winner + " wins · King captured");
+      assert.equal(await projection.locator('[data-piece="K" i]').count(), 1);
+      assert.equal(await projection.locator("button").count(), 0);
+    };
+    await hit(63, 33);
+    await win(side);
+    await tap("#projection-next");
+    await hit(87, 17);
+    await hit(77, 27);
+    await win(side === "White" ? "Black" : "White");
+    await tap("#projection-next");
+    await hit(74, 24);
+    assert.equal(await projection.locator(".capture.projected").count(), 1);
+    assert.equal(await projection.locator(".check-origin").count(), 1);
+    await win(side);
+    await tap("#projection-next");
+    await hit(53, 43);
+    assert.equal(await projection.locator(".route-start").count(), 2);
+    await win(side);
+    await tap("#projection-next");
+    await hit(61, 31);
+    await hit(51, 41);
+    assert.match(await feedback(), /still on the board/);
+    await tap("#projection-reset");
+    await hit(54, 44);
+    await win(side);
     await tap("#projection-next");
   }
   await topics.last().scrollIntoViewIfNeeded();

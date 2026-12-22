@@ -2289,7 +2289,7 @@ function drawCastling(surface, status, controls, step, side) {
   setup(step.challenge ? { attack: "d", block: "g" } : scenarios[0]);
 }
 
-function drawCheckLesson(surface, status, step, side) {
+function drawCheckLesson(surface, status, step, side, captureLesson) {
   const black = side === "Black";
   const square = name => squareIndex(black ? name[0] + (11 - Number(name.slice(1))) : name);
   const tile = index => surface.querySelector('[data-square="' + index + '"]');
@@ -2300,7 +2300,20 @@ function drawCheckLesson(surface, status, step, side) {
   const line = new AnalysisLine({ ...initialPosition({ first: side }), cells: cells.join(""), rookRights: [] });
   const sources = new Set(step.sources.map(square));
   const king = cells.indexOf(black ? "k" : "K");
+  const opposingKing = cells.indexOf(black ? "K" : "k");
   const options = {};
+
+  function attackArrow(origin, destination) {
+    const dx = (destination % 10 - origin % 10) * (black ? -1 : 1);
+    const dy = (Math.floor(destination / 10) - Math.floor(origin / 10)) * (black ? -1 : 1);
+    const arrow = document.createElement("i");
+    arrow.className = "route-start advance";
+    arrow.style.setProperty("--distance", Math.hypot(dx, dy));
+    arrow.style.transform = "rotate(" + Math.atan2(-dy, -dx) + "rad)";
+    tile(origin).classList.add("advance-source");
+    if (cells[origin] === ".") tile(origin).classList.add("check-origin");
+    tile(origin).append(arrow);
+  }
 
   function markCheck() {
     if (!line.inCheck) return;
@@ -2312,12 +2325,13 @@ function drawCheckLesson(surface, status, step, side) {
     const defending = line.inCheck;
     line.record(move.from, move.to);
     const position = line.current;
-    const reply = line.legal.find(item => item.to === king && item.capture);
+    const reply = line.legal.find(item => item.capture?.toUpperCase() === "K");
     if (reply) {
-      const targets = new Map([[king, [reply]]]);
+      const targets = new Map([[reply.to, [reply]]]);
       renderGrid(surface, black, { position, options, practice: { from: reply.from, targets } });
+      attackArrow(reply.from, reply.to);
       status.textContent = "The King is still exposed. Select it to see the opposing Rook capture it.";
-      tile(king).onclick = () => {
+      tile(reply.to).onclick = () => {
         line.record(reply.from, reply.to);
         renderGrid(surface, black, { position: line.current, options });
         animateSlide({ move: reply }, surface);
@@ -2327,6 +2341,7 @@ function drawCheckLesson(surface, status, step, side) {
       renderGrid(surface, black, { position, options });
       markCheck();
       if (position.result) status.textContent = position.result;
+      else if (captureLesson) status.textContent = "The opposing King is still on the board. Reset and try another move.";
       else if (defending) {
         status.textContent = move.capture ? "You captured the attacker." :
           move.from === king ? "The King escaped check." : "The Bishop blocked the attack.";
@@ -2343,6 +2358,7 @@ function drawCheckLesson(surface, status, step, side) {
     const unsafe = [];
     for (const move of line.legal) {
       if (move.from !== from) continue;
+      if (step.captureGuide && move.to !== opposingKing) continue;
       // The pawn is the deliberate example of ignoring check. Only show safe defenses otherwise.
       if (line.inCheck && move.piece.toUpperCase() !== "P" && kingAttacked(applyMove(line.current, move), side)) {
         if (from === king) unsafe.push(move.to);
@@ -2362,16 +2378,14 @@ function drawCheckLesson(surface, status, step, side) {
       button.onclick = () => render(from === index ? null : index);
     }
     for (const [to, [move]] of targets) tile(to).onclick = () => play(move);
-    if (step.attack) {
-      const origin = square(step.attack);
-      const arrow = document.createElement("i");
-      arrow.className = "route-start advance";
-      arrow.style.setProperty("--distance", Math.abs(king - origin) / 10);
-      tile(origin).classList.add("advance-source");
-      if (cells[origin] === ".") tile(origin).classList.add("check-origin");
-      tile(origin).append(arrow);
-    }
-    if (from !== null && step.goal) {
+    if (step.attack) attackArrow(square(step.attack), king);
+    if (step.pin) attackArrow(square(step.pin), square(step.sources[0]));
+    if (step.captureGuide && targets.has(opposingKing)) {
+      const origin = square(step.captureGuide);
+      attackArrow(origin, opposingKing);
+      status.textContent = "Capture the King on " + squareName(opposingKing) +
+        (origin !== from ? " through " + squareName(origin) : "") + ".";
+    } else if (from !== null && step.goal) {
       const arrow = document.createElement("i");
       arrow.className = "route-start diagonal";
       if (black) arrow.style.transform = "rotate(135deg)";
@@ -2404,19 +2418,25 @@ function openMechanicsLesson(topic) {
   const promotion = topic === "promotion";
   const castling = topic === "castling";
   const check = topic === "check";
+  const kingCapture = topic === "king-capture";
+  const kingLesson = check || kingCapture;
   const examples = dialog.querySelector("#castle-examples");
   examples.hidden = true;
   const sides = dialog.querySelector("#promotion-side");
-  sides.hidden = !promotion && !castling && !check;
+  sides.hidden = !promotion && !castling && !kingLesson;
   let side = "White";
   dialog.querySelector(".practice-key span:last-child").hidden = pawn || ep || promotion;
   const titles = { projection: "Projection Mechanics", wizard: "Wizard Mechanics", pawn: "Pawn Rules",
-    "en-passant": "En Passant", promotion: "Pawn Promotion", castling: "Castling", check: "Check and Checkmate" };
+    "en-passant": "En Passant", promotion: "Pawn Promotion", castling: "Castling", check: "Check and Checkmate",
+    "king-capture": "King Capture" };
   const title = titles[topic];
   dialog.querySelector("h2").textContent = title;
   surface.setAttribute("aria-label", title + " exercise");
-  dialog.querySelector("#mechanic-summary").textContent = topic === "projection" ? "How projection works" : "Remember";
-  dialog.querySelector("#mechanic-rule").textContent = check
+  dialog.querySelector("#mechanic-summary").textContent = kingCapture ? "Checkmate or King Capture?" :
+    topic === "projection" ? "How projection works" : "Remember";
+  dialog.querySelector("#mechanic-rule").textContent = kingCapture
+    ? "Checkmate ends the game with the King still on the board. In a King Capture, the winning piece takes the King’s square and removes it."
+    : check
     ? "In Chess Infinitum, you may ignore check and risk losing your King. Checkmate ends the game immediately, before the King is captured."
     : castling
     ? "The King and participating Rook must be unmoved, with every square between them empty. The King cannot start in check, cross an attacked square or land on one."
@@ -2429,7 +2449,18 @@ function openMechanicsLesson(topic) {
     : wizard
     ? "A King can never capture a Wizard. Once captured, a Wizard cannot return, even through pawn promotion."
     : "In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.";
-  const steps = check ? [
+  const steps = kingCapture ? [
+    { name: "What is King Capture?", pieces: { h1: "K", d4: "R", d8: "k" }, sources: ["d4"], captureGuide: "d4",
+      prompt: "Select the Rook.", hint: "Select your Rook, then the exposed King inside the red circle to win. A King can be captured, but it can never capture a Wizard." },
+    { name: "Ignoring check", pieces: { d4: "K", d8: "r", h10: "k", h2: "P" }, sources: ["h2"], attack: "d8",
+      prompt: "Try advancing the pawn.", hint: "Moving the pawn leaves your King in the Rook’s path. After the pawn moves, play the opponent’s winning capture." },
+    { name: "Projected King Capture", pieces: { h1: "K", e3: "R", f7: "k" }, sources: ["e3"], captureGuide: "f3",
+      prompt: "Select the Rook in your zone.", hint: "Your Rook can attack from the empty square beside it. Follow the arrow to capture the King on the f-file." },
+    { name: "Pinned piece King Capture", pieces: { d1: "K", d5: "Q", d8: "r", a5: "k" }, sources: ["d5"], pin: "d8", captureGuide: "d5",
+      prompt: "Select the pinned Queen.", hint: "Your Queen shields your King from the enemy Rook. Capturing the opposing King ends the game before the Rook can reply." },
+    { name: "Practice challenge", pieces: { h1: "K", e5: "N", b4: "R", g4: "B", f7: "k" }, sources: ["b4", "e5", "g4"],
+      prompt: "Find the winning capture.", hint: "Which piece can take the opposing King in one move? Try the Rook, Bishop or Knight." }
+  ] : check ? [
     { name: "What is check?", pieces: { d4: "K", d8: "r", h10: "k", h2: "P" }, sources: ["d4", "h2"], attack: "d8",
       prompt: "Select the King or the pawn.", hint: "The Rook attacks the King’s square. Move the King to safety, or advance the pawn to see why ignoring check is risky." },
     { name: "Escaping check", pieces: { d4: "K", d8: "r", h10: "k", b4: "B", a8: "R" }, sources: ["d4", "b4", "a8"], attack: "d8",
@@ -2653,11 +2684,11 @@ function openMechanicsLesson(topic) {
 
   function draw(reveal = false) {
     const step = steps[current];
-    dialog.querySelector(".practice-key").hidden = check || castling || Boolean(step.map);
-    if (promotion || castling || check) {
+    dialog.querySelector(".practice-key").hidden = kingLesson || castling || Boolean(step.map);
+    if (promotion || castling || kingLesson) {
       blocker.hidden = compare.hidden = true;
       for (const button of sides.children) button.setAttribute("aria-pressed", button.dataset.promoting === side);
-      if (check) return drawCheckLesson(surface, status, step, side);
+      if (kingLesson) return drawCheckLesson(surface, status, step, side, kingCapture);
       if (castling) return drawCastling(surface, status, examples, step, side);
       return drawPromotion(surface, status, step, side);
     }
@@ -2731,7 +2762,7 @@ function openMechanicsLesson(topic) {
     }
   }
 
-  const prior = { check: "castling", castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
+  const prior = { "king-capture": "check", check: "castling", castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
   function show(index) {
     current = index;
     const step = steps[index];
