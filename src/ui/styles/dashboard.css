@@ -552,7 +552,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #projection .zone-controls:not(#promotion-side) { margin-top: 16px }
 #castle-examples[hidden], #promotion-side[hidden], #projection .practice-key[hidden] { display: none }
 #castle-examples { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)) }
-#projection-board .castle-attack { box-shadow: inset 0 0 0 3px #e53333; background-image: linear-gradient(#ff33333d, #ff33333d) }
+#projection-board .check-threat, #projection-board .castle-attack { box-shadow: inset 0 0 0 3px #e53333; background-image: linear-gradient(#ff33333d, #ff33333d) }
 #projection-board .castle-attack.castle-target { box-shadow: inset 0 0 0 3px #14804b, inset 0 0 0 5px #e53333 }
 #projection-board .castle-arrow {
   transform: translateY(var(--offset)) scaleX(var(--direction));
@@ -565,6 +565,8 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #projection-status { color: #ffda84; margin-top: 10px; min-height: 2.6em }
 #projection-board .route-start { position: relative; box-shadow: inset 0 0 0 3px #ffce39 }
 #projection-board .advance-source { position: relative; z-index: 1 }
+#projection-board .check-origin { box-shadow: inset 0 0 0 3px #ffce39 }
+#projection-board .check-source:not(.selected, .check-threat) { box-shadow: inset 0 0 0 2px #fff2af }
 #projection-board .advance-source > .route-start, #projection-board button > .route-start, #projection-board .route-start.castle-arrow {
   position: absolute;
   inset: 0;

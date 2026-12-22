@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 3);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 2);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -616,6 +616,47 @@ async function test(browser) {
     assert.ok(await castleExamples.first().isEnabled());
     await tap("#projection-next");
     if (!black) await tap('[data-topic="castling"]');
+  }
+  for (const side of ["White", "Black"]) {
+    await tap('[data-topic="check"]');
+    if (side === "Black") await tap('[data-promoting="Black"]');
+    const hit = (white, black) => tap('#projection-board button[data-square="' + (side === "White" ? white : black) + '"]');
+    await hit(63, 33);
+    assert.equal(await projection.locator(".target").count(), 6);
+    assert.equal(await projection.locator(".check-threat").count(), 3);
+    await hit(64, 34);
+    assert.match(await feedback(), /escaped check/);
+    await tap("#projection-reset");
+    await hit(87, 17);
+    await hit(77, 27);
+    await hit(63, 33);
+    assert.match(await feedback(), /King captured/);
+    await tap("#projection-next");
+    await hit(61, 31);
+    await hit(43, 53);
+    assert.match(await feedback(), /blocked/);
+    await tap("#projection-reset");
+    await hit(20, 70);
+    await hit(23, 73);
+    assert.match(await feedback(), /captured the attacker/);
+    await tap("#projection-next");
+    await hit(65, 35);
+    assert.equal(await projection.locator(".check-origin").count(), 1);
+    assert.equal(await projection.locator(".target").count(), 3);
+    await hit(66, 36);
+    assert.match(await feedback(), /escaped check/);
+    for (const piece of ["Q", "W"]) {
+      await tap("#projection-next");
+      await hit(23, 73);
+      await hit(12, 82);
+      assert.equal(await feedback(), side + " wins · Checkmate");
+      assert.equal(await projection.locator('[data-piece="' + piece + '" i]').count(), 1);
+    }
+    await tap("#projection-next");
+    await hit(32, 62);
+    await hit(2, 92);
+    assert.equal(await feedback(), side + " wins · Checkmate");
+    await tap("#projection-next");
   }
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");

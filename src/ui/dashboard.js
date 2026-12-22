@@ -581,7 +581,8 @@ function renderTile(x, y, { position, options, cells = position.cells, movable, 
   const choices = practice?.targets.get(index);
   const target = choices?.[0];
   const selectablePawn = practice?.pawns && piece === "P";
-  const tile = document.createElement(editable || target || selectablePawn || revealFrom === index || practice?.inspect === index ? "button" : "i");
+  const selectable = selectablePawn || revealFrom === index || practice?.inspect === index || practice?.sources?.has(index);
+  const tile = document.createElement(editable || target || selectable ? "button" : "i");
 
   if (piece === "#") return tile;
 
@@ -2288,6 +2289,105 @@ function drawCastling(surface, status, controls, step, side) {
   setup(step.challenge ? { attack: "d", block: "g" } : scenarios[0]);
 }
 
+function drawCheckLesson(surface, status, step, side) {
+  const black = side === "Black";
+  const square = name => squareIndex(black ? name[0] + (11 - Number(name.slice(1))) : name);
+  const tile = index => surface.querySelector('[data-square="' + index + '"]');
+  const cells = diagram.replace(/[a-z]/gi, ".").split("");
+  for (const [name, code] of Object.entries(step.pieces)) {
+    cells[square(name)] = !black ? code : pieceColor(code) === "White" ? code.toLowerCase() : code.toUpperCase();
+  }
+  const line = new AnalysisLine({ ...initialPosition({ first: side }), cells: cells.join(""), rookRights: [] });
+  const sources = new Set(step.sources.map(square));
+  const king = cells.indexOf(black ? "k" : "K");
+  const options = {};
+
+  function markCheck() {
+    if (!line.inCheck) return;
+    const index = line.current.cells.indexOf(line.side === "White" ? "K" : "k");
+    tile(index).classList.add("check-threat");
+  }
+
+  function play(move) {
+    const defending = line.inCheck;
+    line.record(move.from, move.to);
+    const position = line.current;
+    const reply = line.legal.find(item => item.to === king && item.capture);
+    if (reply) {
+      const targets = new Map([[king, [reply]]]);
+      renderGrid(surface, black, { position, options, practice: { from: reply.from, targets } });
+      status.textContent = "The King is still exposed. Select it to see the opposing Rook capture it.";
+      tile(king).onclick = () => {
+        line.record(reply.from, reply.to);
+        renderGrid(surface, black, { position: line.current, options });
+        animateSlide({ move: reply }, surface);
+        status.textContent = line.current.result;
+      };
+    } else {
+      renderGrid(surface, black, { position, options });
+      markCheck();
+      if (position.result) status.textContent = position.result;
+      else if (defending) {
+        status.textContent = move.capture ? "You captured the attacker." :
+          move.from === king ? "The King escaped check." : "The Bishop blocked the attack.";
+      } else {
+        status.textContent = line.inCheck ? "Check, but the King can escape. Reset and try again." :
+          "That move did not give check. Reset and try again.";
+      }
+    }
+    animateSlide({ move }, surface);
+  }
+
+  function render(from = null) {
+    const targets = new Map();
+    const unsafe = [];
+    for (const move of line.legal) {
+      if (move.from !== from) continue;
+      // The pawn is the deliberate example of ignoring check. Only show safe defenses otherwise.
+      if (line.inCheck && move.piece.toUpperCase() !== "P" && kingAttacked(applyMove(line.current, move), side)) {
+        if (from === king) unsafe.push(move.to);
+        continue;
+      }
+      targets.set(move.to, [move]);
+    }
+    renderGrid(surface, black, { position: line.current, options, practice: { sources, from, targets } });
+    markCheck();
+    for (const index of unsafe) tile(index).classList.add("check-threat");
+    for (const index of sources) {
+      const button = tile(index);
+      const name = pieceLessons.find(item => item.code === cells[index].toUpperCase()).name;
+      button.classList.add("check-source");
+      button.setAttribute("aria-label", side + " " + name + " on " + squareName(index));
+      button.setAttribute("aria-pressed", from === index);
+      button.onclick = () => render(from === index ? null : index);
+    }
+    for (const [to, [move]] of targets) tile(to).onclick = () => play(move);
+    if (step.attack) {
+      const origin = square(step.attack);
+      const arrow = document.createElement("i");
+      arrow.className = "route-start advance";
+      arrow.style.setProperty("--distance", Math.abs(king - origin) / 10);
+      tile(origin).classList.add("advance-source");
+      if (cells[origin] === ".") tile(origin).classList.add("check-origin");
+      tile(origin).append(arrow);
+    }
+    if (from !== null && step.goal) {
+      const arrow = document.createElement("i");
+      arrow.className = "route-start diagonal";
+      if (black) arrow.style.transform = "rotate(135deg)";
+      tile(from).append(arrow);
+      status.textContent = "Try " + squareName(square(step.goal)) + " to deliver checkmate.";
+    } else if (from !== null) {
+      status.textContent = from === king ? "Green dots are safe escapes. Red squares are attacked." :
+        cells[from].toUpperCase() === "P" ? "Advance the pawn to see what happens if you ignore check." :
+        "Choose a marked square.";
+    } else {
+      status.textContent = line.inCheck ? "Check! " + side + " to move. " + step.prompt : side + " to move. " + step.prompt;
+    }
+  }
+  render();
+}
+
 function openMechanicsLesson(topic) {
   const dialog = document.querySelector("#projection");
   const surface = dialog.querySelector("#projection-board");
@@ -2303,19 +2403,22 @@ function openMechanicsLesson(topic) {
   replay.hidden = !ep;
   const promotion = topic === "promotion";
   const castling = topic === "castling";
+  const check = topic === "check";
   const examples = dialog.querySelector("#castle-examples");
   examples.hidden = true;
   const sides = dialog.querySelector("#promotion-side");
-  sides.hidden = !promotion && !castling;
+  sides.hidden = !promotion && !castling && !check;
   let side = "White";
   dialog.querySelector(".practice-key span:last-child").hidden = pawn || ep || promotion;
   const titles = { projection: "Projection Mechanics", wizard: "Wizard Mechanics", pawn: "Pawn Rules",
-    "en-passant": "En Passant", promotion: "Pawn Promotion", castling: "Castling" };
+    "en-passant": "En Passant", promotion: "Pawn Promotion", castling: "Castling", check: "Check and Checkmate" };
   const title = titles[topic];
   dialog.querySelector("h2").textContent = title;
   surface.setAttribute("aria-label", title + " exercise");
   dialog.querySelector("#mechanic-summary").textContent = topic === "projection" ? "How projection works" : "Remember";
-  dialog.querySelector("#mechanic-rule").textContent = castling
+  dialog.querySelector("#mechanic-rule").textContent = check
+    ? "In Chess Infinitum, you may ignore check and risk losing your King. Checkmate ends the game immediately, before the King is captured."
+    : castling
     ? "The King and participating Rook must be unmoved, with every square between them empty. The King cannot start in check, cross an attacked square or land on one."
     : promotion
     ? "On the last playable square of its destination file, a pawn must become a Queen, Rook, Bishop or Knight. You cannot choose a King or Wizard."
@@ -2326,7 +2429,20 @@ function openMechanicsLesson(topic) {
     : wizard
     ? "A King can never capture a Wizard. Once captured, a Wizard cannot return, even through pawn promotion."
     : "In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.";
-  const steps = castling ? [
+  const steps = check ? [
+    { name: "What is check?", pieces: { d4: "K", d8: "r", h10: "k", h2: "P" }, sources: ["d4", "h2"], attack: "d8",
+      prompt: "Select the King or the pawn.", hint: "The Rook attacks the King’s square. Move the King to safety, or advance the pawn to see why ignoring check is risky." },
+    { name: "Escaping check", pieces: { d4: "K", d8: "r", h10: "k", b4: "B", a8: "R" }, sources: ["d4", "b4", "a8"], attack: "d8",
+      prompt: "Try the King, Bishop or Rook.", hint: "Move the King, block the attack with the Bishop, or capture the attacker with the Rook. Reset to try all three defenses." },
+    { name: "Projected check", pieces: { f4: "K", e8: "r", h10: "k" }, sources: ["f4"], attack: "f8",
+      prompt: "Find a safe square for the King.", hint: "The Rook on the e-file attacks from the empty gold-outlined square in its zone. Move the King away from the projected attack." },
+    { name: "What is checkmate?", pieces: { c10: "k", b8: "K", d8: "Q" }, sources: ["d8"], goal: "c9",
+      prompt: "Select the Queen.", hint: "Follow the arrow to put the opponent in check. Your King protects the Queen and the opposing King has no safe escape." },
+    { name: "Wizard checkmate", pieces: { c10: "k", h1: "K", d8: "W" }, sources: ["d8"], goal: "c9",
+      prompt: "Select the Wizard.", hint: "Deliver checkmate next to the opposing King. The Wizard needs no defender because a King can never capture it." },
+    { name: "Practice challenge", pieces: { f10: "k", a9: "R", c7: "R", h1: "K" }, sources: ["a9", "c7"],
+      prompt: "Find checkmate in one move.", hint: "Choose either Rook. Can you attack the King while keeping every escape square covered?" }
+  ] : castling ? [
     { name: "What is castling?", hint: "Castling moves the King and one Rook in a single turn. Select the King first. Choose the h-file Rook for Short, the c-file Rook for Very Long, or the d-square for Mini Long." },
     { name: "Short castling · O-O", castle: "K2", hint: "Select the King, then the h-file Rook. The King lands on the g-file and the Rook moves to the f-file." },
     { name: "Very Long castling · O-O-O", castle: "Q2", hint: "Select the King, then the c-file Rook. The King lands on the d-file and the Rook moves to the e-file." },
@@ -2537,10 +2653,11 @@ function openMechanicsLesson(topic) {
 
   function draw(reveal = false) {
     const step = steps[current];
-    dialog.querySelector(".practice-key").hidden = castling || Boolean(step.map);
-    if (promotion || castling) {
+    dialog.querySelector(".practice-key").hidden = check || castling || Boolean(step.map);
+    if (promotion || castling || check) {
       blocker.hidden = compare.hidden = true;
       for (const button of sides.children) button.setAttribute("aria-pressed", button.dataset.promoting === side);
+      if (check) return drawCheckLesson(surface, status, step, side);
       if (castling) return drawCastling(surface, status, examples, step, side);
       return drawPromotion(surface, status, step, side);
     }
@@ -2614,7 +2731,7 @@ function openMechanicsLesson(topic) {
     }
   }
 
-  const prior = { castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
+  const prior = { check: "castling", castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
   function show(index) {
     current = index;
     const step = steps[index];
