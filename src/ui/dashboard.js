@@ -477,8 +477,8 @@ function renderArrows() {
   if (arrowFrame === null) arrowFrame = requestAnimationFrame(paintArrows);
 }
 
-function castleTarget(move) {
-  if (!move.castle || prefs.castleMethod !== "rook") return move.to;
+function castleTarget(move, method = prefs.castleMethod) {
+  if (!move.castle || method !== "rook") return move.to;
   return move.castle === "Q3" ? move.from - 2 : move.rookFrom;
 }
 
@@ -2090,6 +2090,204 @@ function openZoneLesson() {
   dialog.scrollTop = 0;
 }
 
+function drawPromotion(surface, status, step, side) {
+  const black = side === "Black";
+  const cells = diagram.replace(/[a-z]/gi, ".").split("");
+  const options = {};
+  if (step.map) {
+    renderGrid(surface, black, { position: { cells }, options });
+    for (const tile of surface.querySelectorAll("[data-square]")) {
+      if (isPromotionSquare(Number(tile.dataset.square), side)) tile.classList.add("promotion-square");
+    }
+    status.textContent = "Gold outlines mark all ten promotion squares for " + side + ".";
+    return;
+  }
+
+  const start = black ? step.black : step.white;
+  const from = squareIndex(start);
+  cells[squareIndex("d5")] = "K";
+  cells[squareIndex("g6")] = "k";
+  cells[from] = black ? "p" : "P";
+  if (step.enemy) cells[squareIndex(step.enemy[black ? 1 : 0])] = black ? "N" : "n";
+  const exercise = new AnalysisLine({ ...initialPosition({ first: side }), cells: cells.join(""), rookRights: [] });
+
+  function play(move) {
+    exercise.record(move.from, move.to, move.promotion || "");
+    const dest = squareName(move.to);
+    if (move.promotion && step.explore) {
+      // Give the promoted piece one solo practice move without an opponent reply.
+      const solo = { ...exercise.current, side, result: null };
+      showPiece(solo, move.to, false);
+      return;
+    }
+    renderGrid(surface, black, { position: exercise.current, options });
+    if (move.promotion) {
+      const name = pieceLessons.find(item => item.code === move.promotion).name;
+      status.textContent = (move.capture ? "Captured and promoted" : "Promoted") + " to " + name + " on " + dest + ".";
+    } else {
+      status.textContent = dest + " is not the last square on this file. Reset and try again.";
+    }
+  }
+
+  function showPiece(position, source, reveal) {
+    const targets = new Map();
+    if (reveal) {
+      for (const move of legalMoves(position)) {
+        if (move.from !== source) continue;
+        if (!targets.has(move.to)) targets.set(move.to, []);
+        targets.get(move.to).push(move);
+      }
+    }
+    renderGrid(surface, black, { position, options, revealFrom: source, practice: { from: source, targets } });
+    const button = surface.querySelector(".selected");
+    const name = pieceLessons.find(item => item.code === position.cells[source].toUpperCase()).name;
+    button.setAttribute("aria-label", side + " " + name + " on " + squareName(source));
+    button.setAttribute("aria-pressed", reveal);
+    button.onclick = () => showPiece(position, source, !reveal);
+    status.textContent = "Select the " + name + " on " + squareName(source) + " to see its moves.";
+    if (!reveal) return;
+    status.textContent = "Choose a marked square.";
+    for (const [to, choices] of targets) {
+      const target = surface.querySelector('[data-square="' + to + '"]');
+      target.onclick = () => {
+        if (choices[0].promotion) showMoveChoices(choices, play);
+        else if (source === from) play(choices[0]);
+        else {
+          const moved = applyMove(position, choices[0]);
+          renderGrid(surface, black, { position: moved, options });
+          status.textContent = name + " moved to " + squareName(to) + ". Reset to try another piece.";
+        }
+      };
+      if (step.challenge || !choices[0].promotion) continue;
+      const arrow = document.createElement("i");
+      arrow.className = "route-start " + (choices[0].capture ? "diagonal" : "advance");
+      arrow.style.setProperty("--distance", 1);
+      if (black && choices[0].capture) arrow.style.transform = "rotate(135deg)";
+      button.append(arrow);
+      status.textContent = "Follow the arrow to " + squareName(to) + " and choose a piece.";
+    }
+  }
+  showPiece(exercise.current, from, false);
+}
+
+function drawCastling(surface, status, controls, step, side) {
+  const black = side === "Black";
+  const rank = black ? "10" : "1";
+  const home = file => squareIndex(file + rank);
+  const king = home("f");
+  const names = { K2: "Short", Q2: "Very Long", Q3: "Mini Long" };
+  const scenarios = [
+    { label: "Clear path" },
+    { label: "Block short", block: "g", note: "The Knight blocks the short castle." },
+    { label: "Block long", block: "d", note: "The Knight blocks the c-file Rook, preventing both long castles." },
+    { label: "In check", attack: "f", note: "The King cannot castle out of check." },
+    { label: "Attack d" + rank, attack: "d", note: "Very Long lands under attack. Mini Long stops on e" + rank + "." },
+    { label: "Attack e" + rank, attack: "e", note: "Very Long crosses this square and Mini Long lands on it." },
+    { label: "Attack g" + rank, attack: "g", note: "The short castle would land under attack." },
+    { label: "King moved", moved: "f", note: "The King returned home, but it lost both castling rights." },
+    { label: "Rook moved", moved: "c", note: "The c-file Rook returned home. Only the other Rook can castle." }
+  ];
+  const tile = index => surface.querySelector('[data-square="' + index + '"]');
+  const cells = diagram.replace(/[a-z]/gi, ".").split("");
+  cells[king] = black ? "k" : "K";
+  cells[home("c")] = cells[home("h")] = black ? "r" : "R";
+  const enemy = squareIndex(black ? "b2" : "b9");
+  cells[enemy] = black ? "K" : "k";
+  let position, castles;
+
+  function arrow(from, to, offset) {
+    const mark = document.createElement("i");
+    mark.className = "route-start castle-arrow";
+    mark.style.setProperty("--distance", Math.abs(to - from));
+    mark.style.setProperty("--direction", (to < from) !== black ? 1 : -1);
+    mark.style.setProperty("--offset", offset);
+    tile(from).append(mark);
+  }
+
+  function play(move) {
+    const result = applyMove(position, move);
+    renderGrid(surface, black, { position: result, options: {} });
+    animateSlide({ move }, surface);
+    status.textContent = names[move.castle] + " · " + moveNotation(move) + " · King on " +
+      squareName(move.to) + ", Rook on " + squareName(move.rookTo) + ".";
+    if (step.challenge) for (const button of controls.children) button.disabled = true;
+    surface.closest("dialog").scrollTop = 0;
+  }
+
+  function setup(example) {
+    const layout = cells.slice();
+    if (example.block) layout[home(example.block)] = black ? "n" : "N";
+    if (example.attack) layout[squareIndex(example.attack + (black ? "6" : "5"))] = black ? "R" : "r";
+    const line = new AnalysisLine({ ...initialPosition({ first: side }), cells: layout.join(""), rookRights: [home("c"), home("h")] });
+    if (example.moved) {
+      const source = home(example.moved);
+      const away = squareIndex(example.moved + (black ? "9" : "2"));
+      line.record(source, away);
+      line.record(enemy, enemy - 1);
+      line.record(away, source);
+      line.record(enemy - 1, enemy);
+    }
+    position = line.current;
+    castles = line.legal.filter(move => move.castle && (!step.castle || move.castle === step.castle));
+    const guided = step.castle && castles[0];
+    const targetFor = move => castleTarget(move, "rook");
+    function render(selected) {
+      const targets = new Map();
+      if (selected) for (const move of castles) targets.set(targetFor(move), [move]);
+      renderGrid(surface, black, { position, options: {}, revealFrom: king,
+        practice: { from: selected ? king : null, targets } });
+      if (example.attack) tile(home(example.attack)).classList.add("castle-attack");
+      const toggle = tile(king);
+      toggle.setAttribute("aria-label", side + " King on " + squareName(king));
+      toggle.setAttribute("aria-pressed", selected);
+      toggle.onclick = () => render(!selected);
+      if (guided && selected) {
+        arrow(king, guided.to, "-21%");
+        arrow(guided.rookFrom, guided.rookTo, "21%");
+      }
+      for (const [to, [move]] of targets) tile(to).onclick = () => play(move);
+      const available = castles.map(move => names[move.castle] + " (" + squareName(targetFor(move)) + ")").join(", ");
+      status.textContent = (example.note ? example.note + " " : "") +
+        (!castles.length ? "No castle available." : selected ? "Choose " + available + "." : "Select the King on " + squareName(king) + ".");
+    }
+    render(false);
+    surface.closest("dialog").scrollTop = 0;
+  }
+
+  controls.replaceChildren();
+  controls.hidden = !step.restrictions && !step.challenge;
+  if (step.restrictions) {
+    for (const example of scenarios) {
+      const button = document.createElement("button");
+      button.textContent = example.label;
+      button.setAttribute("aria-pressed", example === scenarios[0]);
+      button.onclick = () => {
+        for (const option of controls.children) option.setAttribute("aria-pressed", option === button);
+        setup(example);
+      };
+      controls.append(button);
+    }
+  } else if (step.challenge) {
+    for (const [code, label] of Object.entries(names)) {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.onclick = () => {
+        const move = castles.find(item => item.castle === code);
+        if (move) {
+          status.textContent = "Correct! Select the King on f" + rank + ", then d" + rank + " to castle.";
+          surface.closest("dialog").scrollTop = 0;
+          return;
+        }
+        status.textContent = code === "K2" ? "The Knight blocks short castling. Try again." :
+          "The Rook attacks d" + rank + ". The King cannot land there. Try again.";
+        surface.closest("dialog").scrollTop = 0;
+      };
+      controls.append(button);
+    }
+  }
+  setup(step.challenge ? { attack: "d", block: "g" } : scenarios[0]);
+}
+
 function openMechanicsLesson(topic) {
   const dialog = document.querySelector("#projection");
   const surface = dialog.querySelector("#projection-board");
@@ -2103,19 +2301,50 @@ function openMechanicsLesson(topic) {
   const ep = topic === "en-passant";
   const replay = dialog.querySelector("#ep-replay");
   replay.hidden = !ep;
-  dialog.querySelector(".practice-key span:last-child").hidden = pawn || ep;
-  const title = ep ? "En Passant" : pawn ? "Pawn Rules" : wizard ? "Wizard Mechanics" : "Projection Mechanics";
+  const promotion = topic === "promotion";
+  const castling = topic === "castling";
+  const examples = dialog.querySelector("#castle-examples");
+  examples.hidden = true;
+  const sides = dialog.querySelector("#promotion-side");
+  sides.hidden = !promotion && !castling;
+  let side = "White";
+  dialog.querySelector(".practice-key span:last-child").hidden = pawn || ep || promotion;
+  const titles = { projection: "Projection Mechanics", wizard: "Wizard Mechanics", pawn: "Pawn Rules",
+    "en-passant": "En Passant", promotion: "Pawn Promotion", castling: "Castling" };
+  const title = titles[topic];
   dialog.querySelector("h2").textContent = title;
   surface.setAttribute("aria-label", title + " exercise");
-  dialog.querySelector("#mechanic-summary").textContent = wizard || pawn || ep ? "Remember" : "How projection works";
-  dialog.querySelector("#mechanic-rule").textContent = ep
+  dialog.querySelector("#mechanic-summary").textContent = topic === "projection" ? "How projection works" : "Remember";
+  dialog.querySelector("#mechanic-rule").textContent = castling
+    ? "The King and participating Rook must be unmoved, with every square between them empty. The King cannot start in check, cross an attacked square or land on one."
+    : promotion
+    ? "On the last playable square of its destination file, a pawn must become a Queen, Rook, Bishop or Knight. You cannot choose a King or Wizard."
+    : ep
     ? "After a pawn advances two or three squares on its first move, you have one turn to intercept it. Move one square diagonally forward onto a square it crossed."
     : pawn
     ? "White advances toward rank 10 and Black toward rank 1. A pawn can take a shorter first step, but every square along the way must be clear."
     : wizard
     ? "A King can never capture a Wizard. Once captured, a Wizard cannot return, even through pawn promotion."
     : "In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.";
-  const steps = ep ? [
+  const steps = castling ? [
+    { name: "What is castling?", hint: "Castling moves the King and one Rook in a single turn. Select the King first. Choose the h-file Rook for Short, the c-file Rook for Very Long, or the d-square for Mini Long." },
+    { name: "Short castling · O-O", castle: "K2", hint: "Select the King, then the h-file Rook. The King lands on the g-file and the Rook moves to the f-file." },
+    { name: "Very Long castling · O-O-O", castle: "Q2", hint: "Select the King, then the c-file Rook. The King lands on the d-file and the Rook moves to the e-file." },
+    { name: "Mini Long castling · O-O-O(e)", castle: "Q3", hint: "Select the King, then d1 for White or d10 for Black. The King stops on the e-file and the Rook moves to the f-file." },
+    { name: "Castling restrictions", restrictions: true, hint: "Select the King to see what to click in green. Red marks an attacked square. Mini Long is safe if only the d-square is attacked because the King stops on the e-file." },
+    { name: "Practice challenge", challenge: true, hint: "The Knight blocks one path and the enemy Rook attacks a landing square. Identify the available castle, then perform it on the board." }
+  ] : promotion ? [
+    { name: "What is promotion?", white: "e9", black: "e2",
+      hint: "Advance the pawn one square and choose its replacement. The new piece takes the pawn’s place immediately." },
+    { name: "Promotion squares", map: true,
+      hint: "On files c through h, White promotes on rank 10 and Black on rank 1. On a, b, i and j, the shorter files end on rank 9 for White and rank 2 for Black." },
+    { name: "Promotion choices", white: "f9", black: "f2", explore: true,
+      hint: "Promote the pawn, then select the new piece to try a move. Reset to compare all four choices." },
+    { name: "Promotion by capture", white: "c8", black: "c3", enemy: ["b9", "b2"],
+      hint: "Capture the Knight on the b-file. The pawn promotes because it lands on the last playable square of that file." },
+    { name: "Practice challenge", white: "b8", black: "b3", enemy: ["c9", "c2"], challenge: true,
+      hint: "Which move promotes immediately? Try advancing straight ahead or capturing the Knight." }
+  ] : ep ? [
     { name: "What is en passant?", advance: ["h9", "h7"], pieces: { g7: "P" },
       hint: "Black passed through h8. Move your pawn from g7 to the empty h8 square to capture the pawn on h7." },
     { name: "Two-square advance", advance: ["d8", "d6"], pieces: { e6: "P" },
@@ -2308,6 +2537,13 @@ function openMechanicsLesson(topic) {
 
   function draw(reveal = false) {
     const step = steps[current];
+    dialog.querySelector(".practice-key").hidden = castling || Boolean(step.map);
+    if (promotion || castling) {
+      blocker.hidden = compare.hidden = true;
+      for (const button of sides.children) button.setAttribute("aria-pressed", button.dataset.promoting === side);
+      if (castling) return drawCastling(surface, status, examples, step, side);
+      return drawPromotion(surface, status, step, side);
+    }
     if (ep) return startInterception(step);
     if (pawn) return drawPawns(step);
     const start = step.immunity ? (projectedKing ? "f2" : "e5") : step.from || (step.blocker ? "f3" : "f2");
@@ -2378,6 +2614,7 @@ function openMechanicsLesson(topic) {
     }
   }
 
+  const prior = { castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
   function show(index) {
     current = index;
     const step = steps[index];
@@ -2385,16 +2622,14 @@ function openMechanicsLesson(topic) {
     projectedKing = false;
     dialog.querySelector("#projection-step").textContent = (index + 1) + " / " + steps.length + " · " + step.name;
     dialog.querySelector("#projection-hint").textContent = step.hint;
-    previous.querySelector("span").textContent = index ? "Previous" : ep ? "Pawn Rules" : pawn ? "Wizard Mechanics" : wizard ? "Projection Mechanics" : "Infinitum Squares";
+    previous.querySelector("span").textContent = index ? "Previous" : titles[prior] || "Infinitum Squares";
     next.querySelector("span").textContent = index === steps.length - 1 ? "Finish" : "Next";
     draw();
     dialog.scrollTop = 0;
   }
   previous.onclick = () => {
     if (current) return show(current - 1);
-    if (ep) return openMechanicsLesson("pawn");
-    if (pawn) return openMechanicsLesson("wizard");
-    if (wizard) return openMechanicsLesson("projection");
+    if (prior) return openMechanicsLesson(prior);
     dialog.close();
     openZoneLesson();
   };
@@ -2410,6 +2645,10 @@ function openMechanicsLesson(topic) {
     dialog.scrollTop = 0;
   };
   replay.onclick = () => show(current);
+  for (const button of sides.children) button.onclick = () => {
+    side = button.dataset.promoting;
+    show(current);
+  };
   dialog.querySelector("#projection-reset").onclick = () => {
     if (!ep) return show(current);
     startInterception(steps[current], true);

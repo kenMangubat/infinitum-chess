@@ -491,7 +491,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
   min-height: 0;
 }
 :is(#practice-board, #projection-board) button:is(:hover, :focus-visible) { outline: 2px solid white; outline-offset: -2px }
-#practice-board .castle-target { box-shadow: inset 0 0 0 3px #14804b }
+:is(#practice-board, #projection-board) .castle-target { box-shadow: inset 0 0 0 3px #14804b }
 :is(#practice-board, #projection-board) .selected { box-shadow: inset 0 0 0 3px #ffbf37 }
 :is(#practice-board, #projection-board) :is(.target, .capture)::after, #zone-board .target::after, .practice-key span::before {
   content: "";
@@ -543,17 +543,29 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #zone-pieces span:first-child::after { content: "No bonus"; font-size: 10px }
 #zones .practice-key { margin-bottom: 12px; font-size: 13px }
 #zones .piece-navigation button { margin-left: auto }
-#projection .piece-navigation { position: sticky; bottom: 0; background: inherit; z-index: 1 }
+#projection .piece-navigation { position: sticky; bottom: -10px; padding-bottom: 10px; margin-bottom: -10px; background: inherit; z-index: 1 }
 #projection .piece-navigation button { min-height: 44px }
 @media (min-width: 701px) {
   #projection figure { max-width: clamp(270px, 92dvh - 220px, 420px) }
 }
 #projection-hint { white-space: pre-line }
-#projection .zone-controls { margin-top: 16px }
+#projection .zone-controls:not(#promotion-side) { margin-top: 16px }
+#castle-examples[hidden], #promotion-side[hidden], #projection .practice-key[hidden] { display: none }
+#castle-examples { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+#projection-board .castle-attack { box-shadow: inset 0 0 0 3px #e53333; background-image: linear-gradient(#ff33333d, #ff33333d) }
+#projection-board .castle-attack.castle-target { box-shadow: inset 0 0 0 3px #14804b, inset 0 0 0 5px #e53333 }
+#projection-board .castle-arrow {
+  transform: translateY(var(--offset)) scaleX(var(--direction));
+  z-index: 1;
+}
+#projection-board .promotion-square { box-shadow: inset 0 0 0 3px #ffce39, inset 0 0 0 4px #674619 }
+@media (min-width: 701px) {
+  #projection:has(#promotion-side:not([hidden])) figure { max-width: clamp(270px, 92dvh - 276px, 420px) }
+}
 #projection-status { color: #ffda84; margin-top: 10px; min-height: 2.6em }
 #projection-board .route-start { position: relative; box-shadow: inset 0 0 0 3px #ffce39 }
 #projection-board .advance-source { position: relative; z-index: 1 }
-#projection-board .advance-source > .route-start, #projection-board button > .route-start {
+#projection-board .advance-source > .route-start, #projection-board button > .route-start, #projection-board .route-start.castle-arrow {
   position: absolute;
   inset: 0;
   box-shadow: none;
@@ -563,7 +575,7 @@ dialog::backdrop { background: rgba(15, 14, 12, 0.72); backdrop-filter: blur(4px
 #projection-board .vanishing::before { animation: ep-removal 240ms ease-out both }
 @keyframes ep-removal { to { opacity: 0 } }
 #projection-board .route-start.advance { transform: rotate(90deg) }
-#projection-board .route-start.advance::before {
+#projection-board .route-start.advance::before, #projection-board .route-start.castle-arrow::before {
   width: calc(100% * var(--distance));
   --tip: calc(6% / var(--distance));
   --neck: calc(42% / var(--distance));

@@ -120,6 +120,11 @@ function premoveStep(index, dx, dy) {
   return x < 0 || x >= 10 || next < 0 || next >= 100 || diagram[next] === "#" ? -1 : next;
 }
 
+function isPromotionSquare(index, side) {
+  return diagram[index] !== undefined && diagram[index] !== "#" &&
+    premoveStep(index, 0, side === "White" ? -1 : 1) === -1;
+}
+
 function premoveStride(index, side) {
   if (!premovePawnBits[index] || (index < 30) !== (side === "Black")) return 1;
   return Math.floor(index / 10) === (side === "Black" ? 1 : 8) ? 3 : 2;
@@ -183,7 +188,7 @@ function premoveMoves(pos, from, queue, side) {
     const key = to + ":" + (extra.castle || "");
     if (byDest.has(key)) return;
     const baseMove = { from, to, piece, virtual: false, ...extra };
-    if (kind === "P" && premoveStep(to, 0, forward) === -1) {
+    if (kind === "P" && isPromotionSquare(to, side)) {
       byDest.set(key, ["Q", "R", "B", "N"].map(promotion => ({ ...baseMove, promotion })));
     } else {
       byDest.set(key, [baseMove]);

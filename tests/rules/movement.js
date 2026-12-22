@@ -313,6 +313,9 @@ for (const file of "abcdefghij") {
     const edge = "abij".includes(file);
     const rank = white ? (edge ? 9 : 10) : (edge ? 2 : 1);
     const target = file + rank;
+    for (let r = 1; r <= 10; r++) {
+      assert.equal(isPromotionSquare(at(file + r), side), r === rank);
+    }
     const source = file + (rank + (white ? -1 : 1));
     game = fixture({ f1: ".", f10: ".", d5: "K", g6: "k", [source]: white ? "P" : "p" }, side);
     assert.deepEqual(game.choices(at(source), at(target)).map(m => m.promotion), ["Q", "R", "B", "N"]);

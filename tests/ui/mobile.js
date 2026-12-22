@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 5);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 3);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -540,6 +540,83 @@ async function test(browser) {
   await tap("#projection-next");
   await intercept(46, 37, 47);
   await tap("#projection-next");
+  await tap('[data-topic="promotion"]');
+  const promotePawn = async (to, piece) => {
+    await selectPiece();
+    await tapPawnSquare(to);
+    assert.deepEqual(await page.locator("#choices .choice-label").allTextContents(), ["Queen", "Rook", "Bishop", "Knight"]);
+    await tap('#choices [data-piece="' + piece + '"]');
+    assert.equal(await projection.locator('[data-square="' + to + '"]').getAttribute("data-piece"), piece);
+  };
+  await promotePawn(4, "Q");
+  await tap("#projection-next");
+  const marked = () => projection.locator(".promotion-square").evaluateAll(nodes =>
+    nodes.map(node => Number(node.dataset.square)).sort((a, b) => a - b));
+  assert.deepEqual(await marked(), [2, 3, 4, 5, 6, 7, 10, 11, 18, 19]);
+  await tap('[data-promoting="Black"]');
+  assert.deepEqual(await marked(), [80, 81, 88, 89, 92, 93, 94, 95, 96, 97]);
+  await tap("#projection-next");
+  for (const piece of ["q", "r", "b", "n"]) {
+    await promotePawn(95, piece);
+    await selectPiece();
+    await projection.locator(".target").first().tap();
+    assert.match(await feedback(), /moved to/);
+    await tap("#projection-reset");
+  }
+  await tap("#projection-next");
+  await promotePawn(81, "n");
+  await tap('[data-promoting="White"]');
+  await promotePawn(11, "B");
+  await tap("#projection-next");
+  await selectPiece();
+  await tapPawnSquare(12);
+  assert.match(await feedback(), /not the last square/);
+  await tap("#projection-reset");
+  await promotePawn(11, "R");
+  await tap("#projection-next");
+  await tap('[data-topic="castling"]');
+  const castleTargets = () => projection.locator(".castle-target").evaluateAll(tiles =>
+    tiles.map(tile => Number(tile.dataset.square)).sort((a, b) => a - b));
+  const castleExamples = page.locator("#castle-examples button");
+  for (const black of [false, true]) {
+    const base = black ? 0 : 90;
+    if (black) await tap('[data-promoting="Black"]');
+    await tapPawnSquare(base + 5);
+    assert.deepEqual(await castleTargets(), [base + 2, base + 3, base + 7]);
+    for (const [click, king, rook] of [[7, 6, 5], [2, 3, 4], [3, 4, 5]]) {
+      await tap("#projection-next");
+      assert.deepEqual(await castleTargets(), []);
+      assert.equal(await projection.locator("button").count(), 1);
+      await tapPawnSquare(base + 5);
+      assert.equal(await projection.locator(".castle-arrow").count(), 2);
+      assert.deepEqual(await castleTargets(), [base + click]);
+      await tapPawnSquare(base + click);
+      assert.equal(await projection.locator('[data-square="' + (base + king) + '"]').getAttribute("data-piece"), black ? "k" : "K");
+      assert.equal(await projection.locator('[data-square="' + (base + rook) + '"]').getAttribute("data-piece"), black ? "r" : "R");
+    }
+    await tap("#projection-next");
+    const cases = [[2, 3, 7], [2, 3], [7], [], [3, 7], [7], [2, 3], [], [7]];
+    for (const [i, files] of cases.entries()) {
+      await castleExamples.nth(i).tap();
+      await tapPawnSquare(base + 5);
+      assert.deepEqual(await castleTargets(), files.map(file => file + base));
+      assert.equal(await projection.locator(".castle-attack").count(), i >= 3 && i <= 6 ? 1 : 0);
+    }
+    await tap("#projection-next");
+    await castleExamples.nth(0).tap();
+    assert.match(await feedback(), /Knight blocks/);
+    await castleExamples.nth(1).tap();
+    assert.match(await feedback(), /Rook attacks/);
+    await castleExamples.nth(2).tap();
+    assert.deepEqual(await castleTargets(), []);
+    await tapPawnSquare(base + 5);
+    await tapPawnSquare(base + 3);
+    assert.match(await feedback(), /Mini Long/);
+    await tap("#projection-reset");
+    assert.ok(await castleExamples.first().isEnabled());
+    await tap("#projection-next");
+    if (!black) await tap('[data-topic="castling"]');
+  }
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");
   assert.equal(await page.locator("#study[open]").count(), 1);

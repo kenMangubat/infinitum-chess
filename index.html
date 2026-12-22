@@ -179,11 +179,11 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20 19 6m-8 0h8v8M5 5v2m0 4v2m8 7h2m4 0h2"/></svg>
       <span><strong>En Passant</strong>Intercept a pawn after a two- or three-square advance.</span>
     </button>
-    <button disabled>
+    <button data-open="projection" data-topic="promotion">
       <svg aria-hidden="true"><use href="#crown"/></svg>
       <span><strong>Pawn Promotion</strong>Find the last playable square on each file and explore promotion choices.</span>
     </button>
-    <button disabled>
+    <button data-open="projection" data-topic="castling">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h4v4h2V3h4v4h2V3h4v7l-3 2v5l2 2v2H5v-2l2-2v-5l-3-2ZM7 12h10M7 17h10"/></svg>
       <span><strong>Castling</strong>Compare short, very long and mini long castling.</span>
     </button>
@@ -234,6 +234,10 @@
     <div class="row"><h2 id="projection-title">Projection Mechanics</h2></div>
     <div class="lesson-content">
       <figure>
+        <div id="promotion-side" class="zone-controls" role="group" aria-label="Playing side" hidden>
+          <button data-promoting="White">White</button>
+          <button data-promoting="Black">Black</button>
+        </div>
         <div id="projection-board" class="theme-preview" role="group" aria-label="White Rook exercise"></div>
         <figcaption>
           <div class="practice-key"><span>Move</span><span>Capture</span><span>Projection</span></div>
@@ -243,6 +247,7 @@
       <div>
         <h3 id="projection-step"></h3>
         <p id="projection-hint"></p>
+        <div id="castle-examples" class="zone-controls" role="group" aria-label="Castling examples" hidden></div>
         <div class="zone-controls">
           <button id="projection-blocker">Remove blocker</button>
           <button id="wizard-compare" hidden>Try projection</button>
