@@ -373,7 +373,7 @@ async function test(browser) {
   assert.equal(await page.locator("#study > button:disabled").count(), 0);
   await tap('[data-open="mechanics"]');
   const topics = page.locator("#mechanics[open] > button");
-  assert.equal(await page.locator("#mechanics > button:disabled").count(), 1);
+  assert.equal(await page.locator("#mechanics > button:disabled").count(), 0);
   assert.deepEqual(await topics.locator("strong").allTextContents(), [
     "Infinitum Squares", "Projection Mechanics", "Wizard Mechanics", "Pawn Rules", "En Passant",
     "Pawn Promotion", "Castling", "Check and Checkmate", "King Capture", "Draw Conditions"
@@ -692,6 +692,51 @@ async function test(browser) {
     await win(side);
     await tap("#projection-next");
   }
+  await tap('[data-topic="draws"]');
+  const drawAction = name => page.locator("#draw-actions").getByRole("button", { name, exact: true }).tap();
+  assert.match(await page.locator("#mechanic-rule").innerText(), /not been officially verified/);
+  await tapPawnSquare(14);
+  assert.match(await feedback(), /Stalemate/);
+  assert.equal(await projection.locator(".check-threat").count(), 4);
+  await tap("#projection-next");
+  assert.match(await feedback(), /1 \/ 3/);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    for (const to of [96, 6, 95, 5]) await tapPawnSquare(to);
+    assert.ok((await feedback()).includes((cycle + 2) + " / 3"));
+  }
+  assert.match(await feedback(), /Threefold repetition/);
+  await tap("#projection-next");
+  for (const [to, expected] of [[51, /100 \/ 100 .*Fifty moves/], [40, /0 \/ 100 .*Capture/], [77, /0 \/ 100 .*Pawn/]]) {
+    await tap("#projection-reset");
+    await tapPawnSquare(to);
+    assert.match(await feedback(), expected);
+  }
+  await tap("#projection-next");
+  await tapPawnSquare(86);
+  assert.match(await feedback(), /Insufficient material/);
+  for (const piece of ["Bishop", "Knight"]) {
+    await drawAction(piece);
+    await tapPawnSquare(84);
+    assert.match(await feedback(), /Checkmate/);
+  }
+  await tap("#projection-next");
+  await drawAction("White offers a draw");
+  await drawAction("Decline");
+  assert.match(await feedback(), /continues/);
+  await tap("#projection-reset");
+  await drawAction("White offers a draw");
+  await drawAction("Accept");
+  assert.match(await feedback(), /Draw · Agreement/);
+  await tap("#projection-next");
+  await drawAction("Checkmate");
+  assert.match(await feedback(), /safe on c10/);
+  await drawAction("Stalemate");
+  await drawAction("Next position");
+  await drawAction("Playable");
+  await drawAction("Next position");
+  await drawAction("Checkmate");
+  assert.match(await feedback(), /All three solved/);
+  await tap("#projection-next");
   await topics.last().scrollIntoViewIfNeeded();
   await tap("#mechanics .row button");
   assert.equal(await page.locator("#study[open]").count(), 1);

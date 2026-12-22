@@ -2289,6 +2289,17 @@ function drawCastling(surface, status, controls, step, side) {
   setup(step.challenge ? { attack: "d", block: "g" } : scenarios[0]);
 }
 
+function lessonArrow(origin, from, to, black = false) {
+  const dx = (to % 10 - from % 10) * (black ? -1 : 1);
+  const dy = (Math.floor(to / 10) - Math.floor(from / 10)) * (black ? -1 : 1);
+  const arrow = document.createElement("i");
+  arrow.className = "route-start advance";
+  arrow.style.setProperty("--distance", Math.hypot(dx, dy));
+  arrow.style.transform = "rotate(" + Math.atan2(-dy, -dx) + "rad)";
+  origin.classList.add("advance-source");
+  origin.append(arrow);
+}
+
 function drawCheckLesson(surface, status, step, side, captureLesson) {
   const black = side === "Black";
   const square = name => squareIndex(black ? name[0] + (11 - Number(name.slice(1))) : name);
@@ -2304,15 +2315,8 @@ function drawCheckLesson(surface, status, step, side, captureLesson) {
   const options = {};
 
   function attackArrow(origin, destination) {
-    const dx = (destination % 10 - origin % 10) * (black ? -1 : 1);
-    const dy = (Math.floor(destination / 10) - Math.floor(origin / 10)) * (black ? -1 : 1);
-    const arrow = document.createElement("i");
-    arrow.className = "route-start advance";
-    arrow.style.setProperty("--distance", Math.hypot(dx, dy));
-    arrow.style.transform = "rotate(" + Math.atan2(-dy, -dx) + "rad)";
-    tile(origin).classList.add("advance-source");
+    lessonArrow(tile(origin), origin, destination, black);
     if (cells[origin] === ".") tile(origin).classList.add("check-origin");
-    tile(origin).append(arrow);
   }
 
   function markCheck() {
@@ -2402,6 +2406,145 @@ function drawCheckLesson(surface, status, step, side, captureLesson) {
   render();
 }
 
+function runDrawExercise(surface, status, actions, step) {
+  const tile = index => surface.querySelector('[data-square="' + index + '"]');
+  const scrollTop = () => { surface.closest("dialog").scrollTop = 0; };
+  function position(pieces, side = "White", quiet = 0) {
+    const cells = diagram.replace(/[a-z]/gi, ".").split("");
+    for (const [name, code] of Object.entries(pieces)) cells[squareIndex(name)] = code;
+    return new AnalysisLine({ ...initialPosition(), cells: cells.join(""), side, quiet, rookRights: [] });
+  }
+  function buttons(labels, choose) {
+    actions.replaceChildren();
+    actions.hidden = !labels.length;
+    labels.forEach((label, index) => {
+      const button = document.createElement("button");
+      button.textContent = label;
+      button.onclick = () => {
+        choose(index);
+        scrollTop();
+      };
+      actions.append(button);
+    });
+  }
+  function boardView(line, moves = [], play) {
+    const targets = new Map(moves.map(move => [move.to, [move]]));
+    renderGrid(surface, false, { position: line.current, options: {}, practice: { targets } });
+    for (const move of moves) {
+      tile(move.to).onclick = () => play(move);
+      const origin = tile(move.from);
+      origin.classList.add("check-origin");
+      if (move.piece !== "N") lessonArrow(origin, move.from, move.to);
+    }
+  }
+  function guide(line, pairs, play) {
+    const moves = pairs.map(([start, end]) => line.choices(squareIndex(start), squareIndex(end))[0]);
+    boardView(line, moves, play);
+    buttons(pairs.map(([a, b]) => a + " → " + b), index => play(moves[index]));
+  }
+  function finish(line, move) {
+    line.record(move.from, move.to);
+    boardView(line);
+    animateSlide({ move }, surface);
+    status.textContent = line.current.result;
+  }
+
+  actions.replaceChildren();
+  actions.hidden = true;
+  const base = { f1: "K", f10: "k", a5: "R" };
+  if (step.kind === "stalemate") {
+    const line = position({ f1: "K", e6: "Q", c10: "k" });
+    status.textContent = "Move the Queen to e9 to leave Black without a safe move.";
+    guide(line, [["e6", "e9"]], move => {
+      finish(line, move);
+      actions.hidden = true;
+      for (const name of ["b9", "c9", "d9", "d10"]) tile(squareIndex(name)).classList.add("check-threat");
+      status.textContent += ". All four exits are attacked, but the King on c10 is safe.";
+    });
+  } else if (step.kind === "repeat") {
+    const line = position(base);
+    const cycle = [["f1", "g1"], ["f10", "g10"], ["g1", "f1"], ["g10", "f10"]];
+    function advance(move) {
+      if (move) line.record(move.from, move.to);
+      const count = line.positions.filter(pos => pos.key === line.root.pos.key).length;
+      const counter = "Starting position · " + count + " / 3";
+      if (line.current.result) {
+        actions.hidden = true;
+        boardView(line);
+        status.textContent = counter + " · " + line.current.result;
+      } else {
+        const pair = cycle[line.cursor % cycle.length];
+        guide(line, [pair], advance);
+        status.textContent = counter + " · " + line.side + " plays " + pair.join(" → ");
+      }
+      if (move) animateSlide({ move }, surface);
+    }
+    advance();
+  } else if (step.kind === "quiet") {
+    const line = position({ ...base, a6: "n", h2: "P" }, "White", 99);
+    status.textContent = "Quiet half-moves · 99 / 100 · Choose a move.";
+    guide(line, [["a5", "b5"], ["a5", "a6"], ["h2", "h3"]], move => {
+      finish(line, move);
+      actions.hidden = true;
+      status.textContent = "Quiet half-moves · " + line.current.quiet + " / 100 · " +
+        (line.current.result || (move.capture ? "Capture resets the count." : "Pawn move resets the count."));
+    });
+  } else if (step.kind === "material") {
+    const examples = [
+      [{ f1: "K", f10: "k", g2: "p" }, "f1", "g2", "Capture the last pawn to leave only the Kings."],
+      [{ b3: "K", d1: "B", c1: "k" }, "d1", "e2", "Move the Bishop to e2 to deliver projected checkmate."],
+      [{ a2: "K", g1: "N", c1: "k" }, "g1", "e2", "Move the Knight to e2 to deliver projected checkmate."]
+    ];
+    function showMaterial(index) {
+      const [pieces, start, end, prompt] = examples[index];
+      const line = position(pieces);
+      status.textContent = prompt;
+      boardView(line, line.choices(squareIndex(start), squareIndex(end)), move => finish(line, move));
+      Array.from(actions.children).forEach((button, i) => button.setAttribute("aria-pressed", i === index));
+    }
+    buttons(["Bare Kings", "Bishop", "Knight"], showMaterial);
+    showMaterial(0);
+  } else if (step.kind === "agreement") {
+    const line = position(base);
+    boardView(line);
+    status.textContent = "White can offer a draw. Black decides whether to accept.";
+    buttons(["White offers a draw"], () => {
+      status.textContent = "White has offered a draw. Black can accept or decline.";
+      buttons(["Accept", "Decline"], index => {
+        const agreed = line.agreeDraw(true, index === 0);
+        status.textContent = agreed ? line.current.result : "Black declined. Play continues.";
+        actions.hidden = true;
+      });
+    });
+  } else {
+    const quiz = [
+      { f1: "K", c10: "k", e9: "Q" },
+      { f1: "K", c10: "k", e8: "Q" },
+      { b8: "K", c10: "k", c9: "Q" }
+    ];
+    function question(index) {
+      const line = position(quiz[index], "Black");
+      boardView(line);
+      status.textContent = "Position " + (index + 1) + " / 3 · Black to move. What is the outcome?";
+      const answer = !line.current.result ? "Playable" : line.inCheck ? "Checkmate" : "Stalemate";
+      const labels = ["Checkmate", "Stalemate", "Playable"];
+      buttons(labels, choice => {
+        if (labels[choice] !== answer) {
+          status.textContent = line.inCheck ? "The King is in check. Can it escape?" : "The King is safe on c10. Can it move safely?";
+          return;
+        }
+        status.textContent = "Correct! " + (line.current.result || "The King can escape check.");
+        if (index + 1 < quiz.length) buttons(["Next position"], () => question(index + 1));
+        else {
+          actions.hidden = true;
+          status.textContent += " · All three solved.";
+        }
+      });
+    }
+    question(0);
+  }
+}
+
 function openMechanicsLesson(topic) {
   const dialog = document.querySelector("#projection");
   const surface = dialog.querySelector("#projection-board");
@@ -2420,6 +2563,9 @@ function openMechanicsLesson(topic) {
   const check = topic === "check";
   const kingCapture = topic === "king-capture";
   const kingLesson = check || kingCapture;
+  const draws = topic === "draws";
+  const drawActions = dialog.querySelector("#draw-actions");
+  drawActions.hidden = true;
   const examples = dialog.querySelector("#castle-examples");
   examples.hidden = true;
   const sides = dialog.querySelector("#promotion-side");
@@ -2428,13 +2574,15 @@ function openMechanicsLesson(topic) {
   dialog.querySelector(".practice-key span:last-child").hidden = pawn || ep || promotion;
   const titles = { projection: "Projection Mechanics", wizard: "Wizard Mechanics", pawn: "Pawn Rules",
     "en-passant": "En Passant", promotion: "Pawn Promotion", castling: "Castling", check: "Check and Checkmate",
-    "king-capture": "King Capture" };
+    "king-capture": "King Capture", draws: "Draw Conditions" };
   const title = titles[topic];
   dialog.querySelector("h2").textContent = title;
   surface.setAttribute("aria-label", title + " exercise");
-  dialog.querySelector("#mechanic-summary").textContent = kingCapture ? "Checkmate or King Capture?" :
+  dialog.querySelector("#mechanic-summary").textContent = draws ? "About these rules" : kingCapture ? "Checkmate or King Capture?" :
     topic === "projection" ? "How projection works" : "Remember";
-  dialog.querySelector("#mechanic-rule").textContent = kingCapture
+  dialog.querySelector("#mechanic-rule").textContent = draws
+    ? "These examples show how the app awards draws. The exact conditions and thresholds have not been officially verified."
+    : kingCapture
     ? "Checkmate ends the game with the King still on the board. In a King Capture, the winning piece takes the King’s square and removes it."
     : check
     ? "In Chess Infinitum, you may ignore check and risk losing your King. Checkmate ends the game immediately, before the King is captured."
@@ -2449,7 +2597,14 @@ function openMechanicsLesson(topic) {
     : wizard
     ? "A King can never capture a Wizard. Once captured, a Wizard cannot return, even through pawn promotion."
     : "In its own zone, any piece except a pawn can also move or attack from the other empty squares in that zone. The piece stays on its actual square until you move it.";
-  const steps = kingCapture ? [
+  const steps = draws ? [
+    { kind: "stalemate", name: "Stalemate", hint: "Stalemate occurs when the side to move is not in check, has no safe move and cannot capture the opposing King. Red squares show the blocked escapes." },
+    { kind: "repeat", name: "Threefold repetition", hint: "Follow the arrows to repeat the starting position three times. Each time, the same player must be next to move, with the same piece locations and move rights." },
+    { kind: "quiet", name: "Fifty-move rule", hint: "The app declares a draw after 50 moves by each side without a capture or pawn move. Try a quiet Rook move, then reset to compare a capture or pawn advance." },
+    { kind: "material", name: "Insufficient material", hint: "Only two Kings remain after the last pawn is captured. Compare the Bishop and Knight examples to see how either piece can still deliver mate through an Infinitum Square." },
+    { kind: "agreement", name: "Draw by agreement", hint: "A draw offer ends the game only when both players agree. Play both roles in this local example." },
+    { kind: "quiz", name: "Practice challenge", hint: "Classify three positions. Check whether the Black King is under attack and whether it has a safe move." }
+  ] : kingCapture ? [
     { name: "What is King Capture?", pieces: { h1: "K", d4: "R", d8: "k" }, sources: ["d4"], captureGuide: "d4",
       prompt: "Select the Rook.", hint: "Select your Rook, then the exposed King inside the red circle to win. A King can be captured, but it can never capture a Wizard." },
     { name: "Ignoring check", pieces: { d4: "K", d8: "r", h10: "k", h2: "P" }, sources: ["h2"], attack: "d8",
@@ -2684,7 +2839,11 @@ function openMechanicsLesson(topic) {
 
   function draw(reveal = false) {
     const step = steps[current];
-    dialog.querySelector(".practice-key").hidden = kingLesson || castling || Boolean(step.map);
+    dialog.querySelector(".practice-key").hidden = draws || kingLesson || castling || Boolean(step.map);
+    if (draws) {
+      blocker.hidden = compare.hidden = true;
+      return runDrawExercise(surface, status, drawActions, step);
+    }
     if (promotion || castling || kingLesson) {
       blocker.hidden = compare.hidden = true;
       for (const button of sides.children) button.setAttribute("aria-pressed", button.dataset.promoting === side);
@@ -2762,7 +2921,7 @@ function openMechanicsLesson(topic) {
     }
   }
 
-  const prior = { "king-capture": "check", check: "castling", castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
+  const prior = { draws: "king-capture", "king-capture": "check", check: "castling", castling: "promotion", promotion: "en-passant", "en-passant": "pawn", pawn: "wizard", wizard: "projection" }[topic];
   function show(index) {
     current = index;
     const step = steps[index];

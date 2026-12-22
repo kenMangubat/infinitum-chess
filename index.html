@@ -195,7 +195,7 @@
       <svg aria-hidden="true"><use href="#flag"/></svg>
       <span><strong>King Capture</strong>See how capturing the opposing King ends the game.</span>
     </button>
-    <button disabled>
+    <button data-open="projection" data-topic="draws">
       <svg aria-hidden="true"><use href="#draw-icon"/></svg>
       <span><strong>Draw Conditions</strong>Explore stalemate, repeated positions and bare Kings.</span>
     </button>
@@ -247,6 +247,7 @@
       <div>
         <h3 id="projection-step"></h3>
         <p id="projection-hint"></p>
+        <div id="draw-actions" class="zone-controls" role="group" aria-label="Draw exercise" hidden></div>
         <div id="castle-examples" class="zone-controls" role="group" aria-label="Castling examples" hidden></div>
         <div class="zone-controls">
           <button id="projection-blocker">Remove blocker</button>
