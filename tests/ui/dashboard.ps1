@@ -4,7 +4,7 @@ $html = Get-Content -Raw (Join-Path $root "index.html")
 $styles = Join-Path $root "src/ui/styles"
 $css = Get-Content -Raw (Join-Path $styles "dashboard.css")
 foreach ($match in [regex]::Matches($html, '(?:href|src)="([^"]+)"')) {
-    $target = $match.Groups[1].Value
+    $target = $match.Groups[1].Value.Split('?')[0]
     if ($target.StartsWith("#")) {
         if (!$html.Contains('id="' + $target.Substring(1) + '"')) { throw "Missing icon $target" }
     }
@@ -70,8 +70,9 @@ if ([regex]::Matches($setupActions, '<button').Count -ne 1 -or !$setupActions.Co
     $ui.Contains('querySelector("#apply")') -or $css -match '#setup \.setup-actions\s*\{[^}]*(display: grid|grid-template-columns)') {
     throw "Expected Start game as the only full-width setup action"
 }
+$iconVersion = (Get-FileHash (Join-Path $root "assets/icons/wizard.png")).Hash.Substring(0, 8)
 if (!$html.Contains('<title>Infinitum</title>') -or
-    $html -notmatch '<link rel="icon" [^>]*href="assets/icons/wizard\.png"' -or
+    $html -notmatch ('<link rel="icon" [^>]*href="assets/icons/wizard\.png\?v=' + $iconVersion + '"') -or
     !$ui.Contains('document.title = human ? "Play" : "Analysis"') -or
     $ui -notmatch 'preview\.onclose = \(\) => \{\s*document\.title = dashboardTitle;') {
     throw "Expected the wizard tab icon and mode titles with dashboard title restored on close"
